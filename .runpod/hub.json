@@ -1,6 +1,6 @@
 {
   "_created": "2026-12-06T09:35:00-08:00",
-  "_updated": "2026-12-06T09:35:00-08:00",
+  "_updated": "2026-12-06T10:25:00-08:00",
   "title": "WAN22 SVI + Flux Dev (Comfy)",
   "description": "Wan 2.2 I2V SVI + Flux.1 Dev on ComfyUI (ls250824 image). Prompt-blank workflows auto-pulled. Prefer Pod deploy (200GB). Hub smoke is ping-only; real UI is Comfy :8188.",
   "type": "serverless",
@@ -10,7 +10,7 @@
     "endpointType": "LB",
     "containerDiskInGb": 200,
     "gpuCount": 1,
-    "gpuIds": "ADA_48,ADA_24,AMPERE_80",
+    "gpuIds": "ADA_48_PRO,ADA_24,AMPERE_80,ADA_80_PRO",
     "allowedCudaVersions": ["12.4", "12.8", "13.0", "13.2"],
     "presets": [
       {
