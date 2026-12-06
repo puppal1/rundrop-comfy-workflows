@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+# created: 2026-12-06T09:45:00-08:00
+# updated: 2026-12-06T09:45:00-08:00
+"""Thin pack panel on :8675 — healthz + connect cheat-sheet (stdlib only)."""
+from __future__ import annotations
+
+import json
+import os
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+PORT = int(os.environ.get("PACK_PANEL_PORT", "8675"))
+POD_ID = os.environ.get("RUNPOD_POD_ID", "<podId>")
+COMFY_USER = os.environ.get("COMFYUI_USERNAME", "admin")
+COMFY_PASS = os.environ.get("COMFYUI_PASSWORD", "wamu")
+JUPYTER = os.environ.get("JUPYTER_PASSWORD", "wamu")
+CODE_PW = os.environ.get("PASSWORD", "wamu")
+
+# updated: 2026-12-06T09:45:00-08:00 — model paths relative to Comfy root
+MODEL_CHECKS = [
+    "models/diffusion_models/wan2.2_i2v_A14b_high_noise_lightx2v.safetensors",
+    "models/diffusion_models/wan2.2_i2v_A14b_low_noise_lightx2v.safetensors",
+    "models/diffusion_models/flux1-dev-fp8.safetensors",
+    "models/vae/Wan2_1_VAE_fp32.safetensors",
+    "models/vae/ae.safetensors",
+]
+
+
+def comfy_roots() -> list[Path]:
+    roots = []
+    for p in (Path("/workspace/ComfyUI"), Path("/ComfyUI")):
+        if p.is_dir():
+            roots.append(p)
+    return roots or [Path("/workspace/ComfyUI")]
+
+
+def check_comfy_http() -> dict:
+    try:
+        req = urllib.request.Request("http://127.0.0.1:8188/", method="GET")
+        with urllib.request.urlopen(req, timeout=2) as resp:
+            return {"ok": True, "http": resp.status}
+    except Exception as e:
+        return {"ok": False, "error": str(e)[:200]}
+
+
+def check_models() -> dict:
+    found = {}
+    missing = []
+    roots = comfy_roots()
+    for rel in MODEL_CHECKS:
+        hit = None
+        for root in roots:
+            cand = root / rel
+            if cand.is_file():
+                hit = str(cand)
+                break
+        found[rel] = hit
+        if not hit:
+            missing.append(rel)
+    return {"ok": len(missing) == 0, "found": found, "missing": missing}
+
+
+def connect_payload() -> dict:
+    base = f"https://{POD_ID}-{{port}}.proxy.runpod.net"
+    return {
+        "product": "wan22-svi-flux-pack",
+        "pod_id": POD_ID,
+        "creds": {
+            "comfy": {"user": COMFY_USER, "password": COMFY_PASS, "port": 8188},
+            "jupyter": {"token": JUPYTER, "port": 8888},
+            "code_server": {"password": CODE_PW, "port": 9000},
+            "pack_panel": {"port": PORT},
+        },
+        "urls": {
+            "comfy_login": base.format(port=8188) + "/login",
+            "jupyter": base.format(port=8888),
+            "code_server": base.format(port=9000),
+            "pack_panel": base.format(port=PORT) + "/",
+            "healthz": base.format(port=PORT) + "/healthz",
+        },
+        "docs": [
+            "CONNECT.md",
+            "DURATION.md",
+            "LORA_NOTES.md",
+            "FLUX_TO_WAN.md",
+            "THIRD_PARTY.md",
+        ],
+    }
+
+
+HTML = """<!doctype html>
+<html><head><meta charset=utf-8><title>SVI+Flux pack</title>
+<style>
+body{font-family:ui-sans-serif,system-ui,sans-serif;max-width:52rem;margin:2rem auto;padding:0 1rem;line-height:1.45}
+code,pre{background:#f4f4f5;padding:.1rem .35rem;border-radius:4px}
+pre{padding:1rem;overflow:auto}
+table{border-collapse:collapse;width:100%}
+td,th{border:1px solid #ddd;padding:.4rem .6rem;text-align:left}
+</style></head><body>
+<h1>WAN22 SVI + Flux pack</h1>
+<p>Operator panel for template <code>50qjva6kfr</code>. Pod id stays private to who spun it.</p>
+<h2>Connect</h2>
+<pre id="sheet">loading…</pre>
+<h2>Health</h2>
+<pre id="health">loading…</pre>
+<script>
+fetch('/api/connect').then(r=>r.json()).then(j=>{
+  document.getElementById('sheet').textContent = JSON.stringify(j,null,2);
+});
+fetch('/healthz').then(r=>r.json()).then(j=>{
+  document.getElementById('health').textContent = JSON.stringify(j,null,2);
+});
+</script>
+</body></html>
+"""
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, fmt: str, *args) -> None:
+        return
+
+    def _send(self, code: int, body: bytes, ctype: str) -> None:
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self) -> None:  # noqa: N802
+        path = self.path.split("?", 1)[0]
+        if path in ("/", "/index.html"):
+            self._send(200, HTML.encode(), "text/html; charset=utf-8")
+            return
+        if path == "/api/connect":
+            body = json.dumps(connect_payload(), indent=2).encode()
+            self._send(200, body, "application/json")
+            return
+        if path == "/healthz":
+            comfy = check_comfy_http()
+            models = check_models()
+            payload = {
+                "ok": bool(comfy.get("ok")) and bool(models.get("ok")),
+                "product": "wan22-svi-flux-pack",
+                "comfy": comfy,
+                "models": models,
+            }
+            self._send(200 if payload["ok"] else 503, json.dumps(payload, indent=2).encode(), "application/json")
+            return
+        self._send(404, b'{"error":"not found"}\n', "application/json")
+
+
+def main() -> None:
+    # updated: 2026-12-06T09:45:00-08:00
+    server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+    print(f"[pack-panel] listening :{PORT} healthz=/healthz", flush=True)
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()
