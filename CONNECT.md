@@ -60,6 +60,21 @@ Template may seed ComfyUI-Login at **`/ComfyUI/login/PASSWORD` only**.
 **Never** `mkdir /workspace/ComfyUI` before `exec /start.sh` — image then skips the move and `rm -rf`s real `/ComfyUI` → no `main.py`.  
 Copy-source `moem21s8xb` has empty `args` (no wrapper). Patched on `uqfngtcno5` 2026-12-06T11:25.
 
+## Model downloads stuck
+<!-- created: 2026-12-06T11:47:00-08:00 -->
+
+Image `/start.sh` has a **stall watchdog** (`HF_DOWNLOAD_STALL_TIMEOUT`, default **300s**). If Xet/HF makes no size progress for that long it kills the download — looks “stuck”, leaves `*.lock` under `models/**/.cache`.
+
+| Template env (uqfngtcno5) | Value |
+|---|---|
+| `HF_DOWNLOAD_STALL_TIMEOUT` | `900` |
+| `HF_DOWNLOAD_TIMEOUT` | `45m` |
+| `HF_XET_HIGH_PERFORMANCE` | `1` |
+| `HF_HUB_ENABLE_HF_TRANSFER` | `0` (deprecated; hub warns) |
+| `HF_HOME` / `HF_HUB_CACHE` | `/mnt/hf-cache` |
+
+`boot_pre.sh` clears stale `*.lock` and ensures `/mnt/hf-cache` exists. Prefer keeping Flux/Wan weights on `/mnt` across pods.
+
 ## MCP / API `update-template` (known footgun)
 <!-- created: 2026-12-06T11:30:00-08:00 -->
 

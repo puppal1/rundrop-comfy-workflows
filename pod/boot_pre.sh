@@ -72,6 +72,15 @@ echo "[connect] 9000 Code-Server https://${POD_ID}-9000.proxy.runpod.net  passwo
 echo "[connect] 8675 Pack panel  https://${POD_ID}-8675.proxy.runpod.net/  healthz=/healthz"
 echo "[connect] ==="
 
+# HF cache on global /mnt so Flux/Wan re-downloads don't restart from zero each Pod
+# updated: 2026-12-06T11:47:00-08:00
+mkdir -p /mnt/hf-cache
+export HF_HOME="${HF_HOME:-/mnt/hf-cache}"
+export HF_HUB_CACHE="${HF_HUB_CACHE:-/mnt/hf-cache}"
+# Stale locks after stall-watchdog kills look like "stuck" forever
+find /workspace/ComfyUI/models /mnt/hf-cache -name '*.lock' -type f -delete 2>/dev/null || true
+echo "[boot] HF_HOME=$HF_HOME (stall timeout from env HF_DOWNLOAD_STALL_TIMEOUT)"
+
 # FIRST: bring :8888 up so Connect leaves Initializing (before any exit 1 checks)
 # updated: 2026-12-06T11:45:00-08:00
 start_jupyter || true
