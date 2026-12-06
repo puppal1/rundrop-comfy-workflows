@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # created: 2026-12-06T09:45:00-08:00
-# updated: 2026-12-06T09:45:00-08:00
+# updated: 2026-12-06T09:56:00-08:00 — labeled Connect services table
 """Thin pack panel on :8675 — healthz + connect cheat-sheet (stdlib only)."""
 from __future__ import annotations
 
@@ -63,10 +63,43 @@ def check_models() -> dict:
 
 
 def connect_payload() -> dict:
+    # updated: 2026-12-06T09:56:00-08:00
     base = f"https://{POD_ID}-{{port}}.proxy.runpod.net"
     return {
         "product": "wan22-svi-flux-pack",
         "pod_id": POD_ID,
+        "note": "Runpod Connect may show unlabeled HTTP Service — use services[].label",
+        "services": [
+            {
+                "port": 8188,
+                "label": "ComfyUI",
+                "console": "HTTP Service",
+                "url": base.format(port=8188) + "/login",
+                "user": COMFY_USER,
+                "password": COMFY_PASS,
+            },
+            {
+                "port": 8888,
+                "label": "JupyterLab",
+                "console": "Jupyter Lab",
+                "url": base.format(port=8888),
+                "token": JUPYTER,
+            },
+            {
+                "port": 9000,
+                "label": "Code-Server",
+                "console": "HTTP Service",
+                "url": base.format(port=9000),
+                "password": CODE_PW,
+            },
+            {
+                "port": PORT,
+                "label": "Pack panel",
+                "console": "HTTP Service",
+                "url": base.format(port=PORT) + "/",
+                "healthz": base.format(port=PORT) + "/healthz",
+            },
+        ],
         "creds": {
             "comfy": {"user": COMFY_USER, "password": COMFY_PASS, "port": 8188},
             "jupyter": {"token": JUPYTER, "port": 8888},
@@ -96,18 +129,29 @@ HTML = """<!doctype html>
 body{font-family:ui-sans-serif,system-ui,sans-serif;max-width:52rem;margin:2rem auto;padding:0 1rem;line-height:1.45}
 code,pre{background:#f4f4f5;padding:.1rem .35rem;border-radius:4px}
 pre{padding:1rem;overflow:auto}
-table{border-collapse:collapse;width:100%}
+table{border-collapse:collapse;width:100%;margin:.75rem 0}
 td,th{border:1px solid #ddd;padding:.4rem .6rem;text-align:left}
+.muted{color:#666;font-size:.9rem}
 </style></head><body>
 <h1>WAN22 SVI + Flux pack</h1>
 <p>Operator panel for template <code>50qjva6kfr</code>. Pod id stays private to who spun it.</p>
+<p class="muted">Console often shows unlabeled <b>HTTP Service</b> — real names below.</p>
 <h2>Connect</h2>
-<pre id="sheet">loading…</pre>
+<table>
+<thead><tr><th>Port</th><th>Label</th><th>Console shows</th><th>URL / creds</th></tr></thead>
+<tbody id="svc"></tbody>
+</table>
 <h2>Health</h2>
 <pre id="health">loading…</pre>
 <script>
 fetch('/api/connect').then(r=>r.json()).then(j=>{
-  document.getElementById('sheet').textContent = JSON.stringify(j,null,2);
+  const tb=document.getElementById('svc');
+  (j.services||[]).forEach(s=>{
+    const cred=s.user?('user '+s.user+' / '+s.password):(s.token?('token '+s.token):(s.password?('password '+s.password):'open'));
+    const tr=document.createElement('tr');
+    tr.innerHTML='<td><b>'+s.port+'</b></td><td>'+s.label+'</td><td>'+s.console+'</td><td><a href="'+s.url+'">'+s.url+'</a><br><code>'+cred+'</code></td>';
+    tb.appendChild(tr);
+  });
 });
 fetch('/healthz').then(r=>r.json()).then(j=>{
   document.getElementById('health').textContent = JSON.stringify(j,null,2);
