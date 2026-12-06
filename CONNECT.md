@@ -29,7 +29,13 @@ Also printed once at Pod boot (`[connect]` lines).
 Cause: helper ran `jupyter-lab lab` → cwd `/lab` missing → process dies.  
 Fix in `pod/boot_pre.sh`: starts `jupyter-lab` with **no** trailing `lab` arg. Restart Pod after pull.
 
-## Volume mount
+## Volume mount (known footgun)
 <!-- created: 2026-12-06T09:56:00-08:00 -->
+<!-- updated: 2026-12-06T09:57:00-08:00 -->
 
-On this image `/ComfyUI` → `/workspace/ComfyUI`. Mount global volume at **`/mnt`**, never `/workspace`, or Comfy has no `main.py`.
+| Storage | Path |
+|---|---|
+| Container disk (200 GB) | **`/workspace`** — keep (image `/ComfyUI` lives here) |
+| Network / global volume | **`/mnt` only** |
+
+Console often pre-fills network volume path as **`/workspace`** — change it to **`/mnt`** before deploy. Wrong path → Comfy has no `main.py`, `:8188` stuck Initializing. `boot_pre.sh` now **exits 1** if that happens.

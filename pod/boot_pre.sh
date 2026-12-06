@@ -28,11 +28,15 @@ if [[ -z "${HF_TOKEN:-}" ]]; then
 fi
 echo "[boot] HF_TOKEN present (value not printed)"
 
-# Warn if global volume ate ComfyUI (must mount at /mnt, never /workspace on this image)
-# updated: 2026-12-06T09:56:00-08:00
-if [[ -L /ComfyUI ]] && [[ ! -f /ComfyUI/main.py ]]; then
-  echo "[boot] WARN: /ComfyUI has no main.py — volume likely mounted at /workspace and shadowed the image." >&2
-  echo "[boot] WARN: Remount global volume at /mnt (not /workspace), then restart." >&2
+# Hard fail if global volume ate ComfyUI (console defaults network path to /workspace — WRONG)
+# updated: 2026-12-06T09:57:00-08:00
+# Image: /ComfyUI → /workspace/ComfyUI. Container disk stays on /workspace.
+# Network/global volume must be /mnt only. Attaching it at /workspace wipes Comfy.
+if [[ ! -f /ComfyUI/main.py ]] && [[ ! -f /workspace/ComfyUI/main.py ]]; then
+  echo "[boot] ERROR: ComfyUI main.py missing — global volume was almost certainly mounted at /workspace." >&2
+  echo "[boot] ERROR: Edit Pod → volume mount path = /mnt (never /workspace), then restart." >&2
+  echo "[boot] ERROR: Container disk (200GB) correctly uses /workspace; only the NETWORK volume uses /mnt." >&2
+  exit 1
 fi
 
 port_up() {
