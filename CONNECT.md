@@ -39,7 +39,7 @@ Fix in `pod/boot_pre.sh`: starts `jupyter-lab` with **no** trailing `lab` arg. R
 | Container disk (200 GB) | **`/workspace`** — keep (image `/ComfyUI` lives here) |
 | Network / global volume | **`/mnt` only** |
 
-Console often pre-fills network volume path as **`/workspace`** — change it to **`/mnt`** before deploy. Wrong path → Comfy has no `main.py`, `:8188` stuck Initializing. `boot_pre.sh` now **exits 1** if that happens.
+Console often pre-fills network/global volume path as **`/workspace`** — **change it to `/mnt` by hand every deploy**. Template persistent-path `/mnt` does **not** apply to global attach (confirmed 2026-12-06T11:28). Wrong path → Comfy has no `main.py`, `:8188` stuck Initializing. `boot_pre.sh` **exits 1** if that happens.
 
 ## Cred seed before `/start.sh` (known footgun)
 <!-- created: 2026-12-06T11:25:00-08:00 -->
