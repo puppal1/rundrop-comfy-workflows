@@ -30,9 +30,14 @@ Use: `https://<podId>-8188.proxy.runpod.net/login` (no `?token=`).
 
 ## Jupyter stuck Initializing
 <!-- created: 2026-12-06T09:56:00-08:00 -->
+<!-- updated: 2026-12-06T11:37:00-08:00 — ls250824 has no jupyter; match wamuStudio -->
 
-Cause: helper ran `jupyter-lab lab` → cwd `/lab` missing → process dies.  
-Fix in `pod/boot_pre.sh`: starts `jupyter-lab` with **no** trailing `lab` arg. Restart Pod after pull.
+Causes:
+1. Image **`ls250824/run-comfyui-wan2` does not ship jupyterlab** (unlike wamuStudio pytorch image).
+2. Runpod helper may run `jupyter-lab lab` → cwd `/lab` missing → process dies.
+
+Fix (same as `templates/musubi-wan22-i2v/boot.sh`): `boot_pre.sh` pip-installs jupyterlab if missing, then starts `jupyter-lab` with **no** trailing `lab` arg, `root_dir=/workspace`, token=`JUPYTER_PASSWORD`, **before** `exec /start.sh`.  
+Live pod: open `https://<podId>-8888.proxy.runpod.net/?token=wamu`
 
 ## Volume mount (known footgun)
 <!-- created: 2026-12-06T09:56:00-08:00 -->

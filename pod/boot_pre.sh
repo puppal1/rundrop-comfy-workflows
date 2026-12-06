@@ -52,30 +52,33 @@ port_up() {
 
 start_jupyter() {
   # updated: 2026-12-06T09:56:00-08:00
-  # BUG: some Runpod helpers run `jupyter-lab lab` → treats "lab" as cwd →
-  # "No such file or directory: /lab" and Connect :8888 stuck Initializing.
-  # Fix: launch jupyter-lab with NO positional args (or `jupyter lab`).
+  # updated: 2026-12-06T11:37:00-08:00 — match wamuStudio boot.sh (ls250824 image has NO jupyter)
+  # BUG: Runpod helper `jupyter-lab lab` → cwd /lab → dies. Never pass trailing "lab".
+  # Image ls250824/run-comfyui-wan2 does not ship jupyterlab — pip install if missing.
   if port_up 8888; then
     echo "[boot] Jupyter already listening :8888"
     return 0
   fi
-  # Kill any dead/broken jupyter that already failed on /lab
   pkill -f 'jupyter-lab lab' 2>/dev/null || true
-  pkill -f 'jupyter.*ServerApp' 2>/dev/null || true
   sleep 1
 
-  local root="/workspace"
-  [[ -d /mnt ]] && root="/mnt"
-  # Prefer container disk root if volume ate /workspace badly
-  [[ -f /ComfyUI/main.py || -f /workspace/ComfyUI/main.py ]] || root="/root"
+  if ! command -v jupyter-lab >/dev/null 2>&1 && ! command -v jupyter >/dev/null 2>&1; then
+    echo "[boot] jupyterlab missing in image — pip install --break-system-packages"
+    pip3 install --break-system-packages -q jupyterlab || {
+      echo "[boot] WARN: jupyterlab install failed — :8888 stays Initializing"
+      return 1
+    }
+  fi
 
+  # Same as wamuStudio: root_dir=/workspace (container disk), token=JUPYTER_PASSWORD
+  local root="/workspace"
   if command -v jupyter-lab >/dev/null 2>&1; then
     nohup jupyter-lab --ip=0.0.0.0 --port=8888 --no-browser --allow-root \
       --ServerApp.token="${JUPYTER}" \
       --ServerApp.password="" \
       --ServerApp.root_dir="${root}" \
       >/tmp/jupyter.log 2>&1 &
-    echo "[boot] Jupyter Lab :8888 pid=$! (jupyter-lab; NO trailing lab arg; token=JUPYTER_PASSWORD)"
+    echo "[boot] Jupyter Lab :8888 pid=$! (wamuStudio sequence; token=JUPYTER_PASSWORD)"
   elif command -v jupyter >/dev/null 2>&1; then
     nohup jupyter lab --ip=0.0.0.0 --port=8888 --no-browser --allow-root \
       --ServerApp.token="${JUPYTER}" \
@@ -84,13 +87,14 @@ start_jupyter() {
       >/tmp/jupyter.log 2>&1 &
     echo "[boot] Jupyter Lab :8888 pid=$! (jupyter lab; token=JUPYTER_PASSWORD)"
   else
-    echo "[boot] WARN: jupyter not installed in image — :8888 will stay Initializing"
+    echo "[boot] WARN: jupyter still missing — :8888 will stay Initializing"
     return 1
   fi
 }
 
-# Start Jupyter before /start.sh so Connect is not stuck if platform helper is broken
+# Start Jupyter BEFORE /start.sh (wamuStudio sequencing) so Connect :8888 is Ready
 # updated: 2026-12-06T09:56:00-08:00
+# updated: 2026-12-06T11:37:00-08:00
 start_jupyter || true
 
 mkdir -p /tmp/svi-flux-pack
