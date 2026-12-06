@@ -1,0 +1,77 @@
+{
+  "_created": "2026-12-06T09:35:00-08:00",
+  "_updated": "2026-12-06T09:35:00-08:00",
+  "title": "WAN22 SVI + Flux Dev (Comfy)",
+  "description": "Wan 2.2 I2V SVI + Flux.1 Dev on ComfyUI (ls250824 image). Prompt-blank workflows auto-pulled. Prefer Pod deploy (200GB). Hub smoke is ping-only; real UI is Comfy :8188.",
+  "type": "serverless",
+  "category": "video",
+  "config": {
+    "runsOn": "GPU",
+    "endpointType": "LB",
+    "containerDiskInGb": 200,
+    "gpuCount": 1,
+    "gpuIds": "ADA_48,ADA_24,AMPERE_80",
+    "allowedCudaVersions": ["12.4", "12.8", "13.0", "13.2"],
+    "presets": [
+      {
+        "name": "Default (wamu creds)",
+        "defaults": {
+          "JUPYTER_PASSWORD": "wamu",
+          "PASSWORD": "wamu",
+          "COMFYUI_USERNAME": "admin",
+          "COMFYUI_PASSWORD": "wamu"
+        }
+      }
+    ],
+    "env": [
+      {
+        "key": "COMFYUI_USERNAME",
+        "value": "admin"
+      },
+      {
+        "key": "COMFYUI_PASSWORD",
+        "input": {
+          "name": "ComfyUI password",
+          "type": "string",
+          "description": "Comfy /login password (username admin). Default wamu — Connect URLs are pod-id gated.",
+          "default": "wamu",
+          "advanced": false
+        }
+      },
+      {
+        "key": "JUPYTER_PASSWORD",
+        "input": {
+          "name": "Jupyter token",
+          "type": "string",
+          "description": "JupyterLab :8888 token. Default wamu.",
+          "default": "wamu",
+          "advanced": false
+        }
+      },
+      {
+        "key": "PASSWORD",
+        "input": {
+          "name": "Code-Server password",
+          "type": "string",
+          "description": "Code-Server :9000 password. Default wamu.",
+          "default": "wamu",
+          "advanced": false
+        }
+      },
+      {
+        "key": "HF_HUB_ENABLE_HF_TRANSFER",
+        "value": "1"
+      },
+      {
+        "key": "HF_TOKEN",
+        "input": {
+          "name": "Hugging Face token",
+          "type": "string",
+          "description": "Needed for Flux.1 Dev gated files. Prefer Runpod secret HF_TOKEN.",
+          "default": "",
+          "advanced": true
+        }
+      }
+    ]
+  }
+}
