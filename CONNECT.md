@@ -1,6 +1,7 @@
-# Connect cheat-sheet — template `50qjva6kfr`
+# Connect cheat-sheet — template `uqfngtcno5` (was `50qjva6kfr`)
 <!-- created: 2026-12-06T09:45:00-08:00 -->
 <!-- updated: 2026-12-06T09:56:00-08:00 — port labels + Jupyter /lab note -->
+<!-- updated: 2026-12-06T11:25:00-08:00 — template id + cred-seed footgun -->
 
 Pod id is only known to whoever spun the Pod. Do not paste proxy URLs in public chats.
 
@@ -39,3 +40,10 @@ Fix in `pod/boot_pre.sh`: starts `jupyter-lab` with **no** trailing `lab` arg. R
 | Network / global volume | **`/mnt` only** |
 
 Console often pre-fills network volume path as **`/workspace`** — change it to **`/mnt`** before deploy. Wrong path → Comfy has no `main.py`, `:8188` stuck Initializing. `boot_pre.sh` now **exits 1** if that happens.
+
+## Cred seed before `/start.sh` (known footgun)
+<!-- created: 2026-12-06T11:25:00-08:00 -->
+
+Template may seed ComfyUI-Login at **`/ComfyUI/login/PASSWORD` only**.  
+**Never** `mkdir /workspace/ComfyUI` before `exec /start.sh` — image then skips the move and `rm -rf`s real `/ComfyUI` → no `main.py`.  
+Copy-source `moem21s8xb` has empty `args` (no wrapper). Patched on `uqfngtcno5` 2026-12-06T11:25.

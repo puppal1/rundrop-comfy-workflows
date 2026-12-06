@@ -28,13 +28,14 @@ if [[ -z "${HF_TOKEN:-}" ]]; then
 fi
 echo "[boot] HF_TOKEN present (value not printed)"
 
-# Hard fail if global volume ate ComfyUI (console defaults network path to /workspace — WRONG)
+# Hard fail if ComfyUI tree is gone (volume at /workspace OR pre-start mkdir /workspace/ComfyUI)
 # updated: 2026-12-06T09:57:00-08:00
+# updated: 2026-12-06T11:25:00-08:00 — also cred-seed footgun (never mkdir /workspace/ComfyUI pre-start)
 # Image: /ComfyUI → /workspace/ComfyUI. Container disk stays on /workspace.
 # Network/global volume must be /mnt only. Attaching it at /workspace wipes Comfy.
 if [[ ! -f /ComfyUI/main.py ]] && [[ ! -f /workspace/ComfyUI/main.py ]]; then
-  echo "[boot] ERROR: ComfyUI main.py missing — global volume was almost certainly mounted at /workspace." >&2
-  echo "[boot] ERROR: Edit Pod → volume mount path = /mnt (never /workspace), then restart." >&2
+  echo "[boot] ERROR: ComfyUI main.py missing." >&2
+  echo "[boot] ERROR: Causes: (1) global/network vol mounted at /workspace — remount /mnt; (2) wrapper mkdir /workspace/ComfyUI before /start.sh — seed only /ComfyUI/login." >&2
   echo "[boot] ERROR: Container disk (200GB) correctly uses /workspace; only the NETWORK volume uses /mnt." >&2
   exit 1
 fi
