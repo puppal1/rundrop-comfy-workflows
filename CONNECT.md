@@ -47,3 +47,16 @@ Console often pre-fills network/global volume path as **`/workspace`** — **cha
 Template may seed ComfyUI-Login at **`/ComfyUI/login/PASSWORD` only**.  
 **Never** `mkdir /workspace/ComfyUI` before `exec /start.sh` — image then skips the move and `rm -rf`s real `/ComfyUI` → no `main.py`.  
 Copy-source `moem21s8xb` has empty `args` (no wrapper). Patched on `uqfngtcno5` 2026-12-06T11:25.
+
+## MCP / API `update-template` (known footgun)
+<!-- created: 2026-12-06T11:30:00-08:00 -->
+
+**Do not** PATCH template `args` alone. An args-only `update-template` can reset Edit Template → Storage **Persistent storage mount path** from **`/mnt` → `/workspace`** (seen 2026-12-06T11:29 on `uqfngtcno5`).
+
+| Rule | |
+|---|---|
+| After any template PATCH | Open Edit Template → Storage and confirm path is **`/mnt`** (size may stay 0) |
+| Prefer | Include `mounts.persistent.path=/mnt` in the **same** update body when changing `args` |
+| Never assume | REST `mounts: {}` means the console path is safe — UI path can still flip |
+
+Human can re-set `/mnt` in the console; agents must not leave it as `/workspace`.

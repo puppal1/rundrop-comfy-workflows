@@ -1,18 +1,21 @@
 ﻿# rundrop-comfy-workflows
 <!-- created: 2026-12-06T00:42:00-08:00 -->
 <!-- updated: 2026-12-06T09:45:00-08:00 — pack docs + :8675 panel -->
+<!-- updated: 2026-12-06T11:30:00-08:00 — template id uqfngtcno5 + MCP mount footgun -->
 
-Prompt-blank ComfyUI workflows + **operator pack** for Runpod template **`50qjva6kfr`** (Wan SVI + Flux).
+Prompt-blank ComfyUI workflows + **operator pack** for Runpod template **`uqfngtcno5`** (Wan SVI + Flux; was `50qjva6kfr`).
 
-**Pod deploy:** https://console.runpod.io/deploy?template=50qjva6kfr  
+**Pod deploy:** https://console.runpod.io/deploy?template=uqfngtcno5  
 **Hub:** `.runpod/` + `handler.py` — see [`HUB_PUBLISH.md`](HUB_PUBLISH.md).
+
+**Agent rule:** never `update-template` `args` alone — it can flip Storage mount path `/mnt` → `/workspace`. See [`CONNECT.md`](CONNECT.md)#mcp--api-update-template-known-footgun.
 
 ## Operator docs
 <!-- created: 2026-12-06T09:45:00-08:00 -->
 
 | Doc | What |
 |---|---|
-| [`CONNECT.md`](CONNECT.md) | Ports + **admin/wamu** cheat-sheet |
+| [`CONNECT.md`](CONNECT.md) | Ports + **admin/wamu** + mount / cred / MCP footguns |
 | [`DURATION.md`](DURATION.md) | 5 / 10 / 15 / 20 (+ optional 30) via `chunk_size` |
 | [`LORA_NOTES.md`](LORA_NOTES.md) | Stock LoRAs — when to use which (not ID LoRAs) |
 | [`FLUX_TO_WAN.md`](FLUX_TO_WAN.md) | Flux still → Wan I2V handoff (dir convention) |
