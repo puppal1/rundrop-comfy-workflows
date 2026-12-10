@@ -1,12 +1,17 @@
 # Qwen Comfy workflows
 <!-- created: 2026-12-09T23:42:00-08:00 -->
-<!-- updated: 2026-12-10T00:22:00-08:00 — calm prompts, s1000 vs final A/B, speed tips -->
+<!-- updated: 2026-12-10T09:32:00-08:00 — NSF edit drop 00078 + Heretic/s600 adapt -->
+
+**Active:** **Heretic TE + Image 2.1** — Edit 2511 **HOLD**. <!-- 2026-12-10T10:03:00-08:00 -->  
+**Recipe:** [`PROMPT_CARD.md`](PROMPT_CARD.md) · **Next:** [`QWEN21_NEXT_PLAN.md`](QWEN21_NEXT_PLAN.md) · NS: [`nsfw/`](nsfw/)
 
 | File | Base | LoRA | Use |
 |---|---|---|---|
 | `qwen-image_rekha_1996_lora_{ui,api}.json` | **2512** | `rekha_1996_qwen2512_fal` | Legacy fal — A/B only |
-| `qwen-image21_rekha_1996_s1000_{ui,api}.json` | **Qwen-Image 2.1** | `06_…_s1000` | Preferred by loss/ID (~1k) |
-| `qwen-image21_rekha_1996_s1200_{ui,api}.json` | **Qwen-Image 2.1** | `06_…_final` (s1200) | Final ckpt A/B vs s1000 <!-- 2026-12-10T00:22:00-08:00 --> |
+| `qwen-image21_rekha_1996_s1000_{ui,api}.json` | **Qwen-Image 2.1** | `06_…_s1000` | A/B (samples degraded post-spike) |
+| `qwen-image21_rekha_1996_s1200_{ui,api}.json` | **Qwen-Image 2.1** | `06_…_final` (s1200) | A/B vs earlier |
+| `nsfw/qwen21_nsf_edit_heretic_s600_ui.json` | **2.1 + Heretic TE** | **s600** interim best | NSF **edit** (00078 drop adapted) <!-- 2026-12-10T09:32:00-08:00 --> |
+| `nsfw/Qwen_image_2.1_00078_hf_NSF_1.json` | 2.1 stock TE | none | raw NSF drop archive |
 
 ## 2.1 stack (required on pod)
 <!-- 2026-12-09T23:42:00-08:00 -->
@@ -16,9 +21,9 @@ From `Comfy-Org/Qwen-Image-2.1`:
 
 | Slot | File |
 |---|---|
-| DiT | `split_files/diffusion_models/qwen_image_2.1_int8_convrot.safetensors` (or `_bf16`) |
-| TE | `split_files/text_encoders/qwen3vl_8b_int8_convrot.safetensors` |
-| VAE | `split_files/vae/qwen_image_2.1_vae_bf16.safetensors` — **not** old `qwen_image_vae` |
+| DiT | `qwen_image_2.1_int8_convrot.safetensors` (flat under `models/diffusion_models/`; or `_bf16`) <!-- 2026-12-10T12:12:00-08:00 --> |
+| TE | `qwen3vl_8b_int8_convrot.safetensors` / Heretic `qwen3vl_8b_w4a8_heretic.safetensors` (flat `models/text_encoders/`) |
+| VAE | `qwen_image_2.1_vae_bf16.safetensors` (flat `models/vae/`) — **not** old `qwen_image_vae` |
 | LoRA | `06_…_s1000` / `06_…_final` · strength_clip **0** |
 
 **ComfyUI:** need **≥ 0.48** (Qwen Image 2.1 VAE detect). On `0.36.0`, VAELoader misdetects as Wan 2.2 → `size mismatch … WanVAE`. Template `uqfngtcno5` `boot_pre.sh` upgrades when the detector is missing. <!-- 2026-12-10T00:10:00-08:00 -->

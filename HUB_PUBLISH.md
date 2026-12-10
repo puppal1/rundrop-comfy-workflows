@@ -24,7 +24,8 @@ Goal: list this workflow repo on https://console.runpod.io/hub alongside the Pod
 
 Production Pod template: `50qjva6kfr` · image `ls250824/run-comfyui-wan2:19092026` · ports include **8675/http** · boot runs `boot_pre.sh` then `exec /start.sh`.
 
-Release tag for this pack: **`v0.2.0-pack`** (Hub indexes releases, not bare commits).
+Release tag for this pack: **`v0.2.3-pack`** (Hub indexes releases, not bare commits).
+<!-- updated: 2026-12-06T10:05:00-08:00 — v0.2.3-pack Hub test GPU/CUDA fix -->
 
 ## Console steps
 <!-- created: 2026-12-06T09:35:00-08:00 -->

@@ -45,13 +45,16 @@ URL: `https://<podId>-8888.proxy.runpod.net/?token=wamu`
 ## Volume mount (known footgun)
 <!-- created: 2026-12-06T09:56:00-08:00 -->
 <!-- updated: 2026-12-06T09:57:00-08:00 -->
+<!-- updated: 2026-12-10T11:30:00-08:00 — Community cannot mount global; prod LoRA push -->
 
 | Storage | Path |
 |---|---|
 | Container disk (200 GB) | **`/workspace`** — keep (image `/ComfyUI` lives here) |
-| Network / global volume | **`/mnt` only** |
+| Network / global volume | **`/mnt` only** (Secure). **Community cannot mount** a global volume. |
 
-Console often pre-fills network/global volume path as **`/workspace`** — **change it to `/mnt` by hand every deploy**. Template persistent-path `/mnt` does **not** apply to global attach (confirmed 2026-12-06T11:28). Wrong path → Comfy has no `main.py`, `:8188` stuck Initializing. `boot_pre.sh` **exits 1** if that happens.
+Console often pre-fills network/global volume path as **`/workspace`** — **change it to `/mnt` by hand every deploy** (Secure). Template persistent-path `/mnt` does **not** apply to global attach (confirmed 2026-12-06T11:28). Wrong path → Comfy has no `main.py`, `:8188` stuck Initializing. `boot_pre.sh` **exits 1** if that happens.
+
+**Prefer LoRAs (Community):** push local `lora-training/loras/prod/{qwen,wan}` into **`/workspace/ComfyUI/models/loras/`** with `loras/prod/push_to_pod.ps1` after Comfy is up. Never require `/mnt/loras` on Community.
 
 ## Cred seed before `/start.sh` (known footgun)
 <!-- created: 2026-12-06T11:25:00-08:00 -->
@@ -71,19 +74,21 @@ Image `/start.sh` has a **stall watchdog** (`HF_DOWNLOAD_STALL_TIMEOUT`, default
 | `HF_DOWNLOAD_TIMEOUT` | `45m` |
 | `HF_XET_HIGH_PERFORMANCE` | `1` |
 | `HF_HUB_ENABLE_HF_TRANSFER` | `0` (deprecated; hub warns) |
-| `HF_HOME` / `HF_HUB_CACHE` | `/mnt/hf-cache` |
+| `HF_HOME` / `HF_HUB_CACHE` | `/mnt/hf-cache` when volume mounted; else `/workspace/hf-cache` |
 
-`boot_pre.sh` clears stale `*.lock` and ensures `/mnt/hf-cache` exists. Prefer keeping Flux/Wan weights on `/mnt` across pods.
+`boot_pre.sh` clears stale `*.lock`. If `/mnt` is **not** a real mount (Community / no volume), it overrides HF cache to **`/workspace/hf-cache`**. On Secure with global at `/mnt`, keep cache on the volume across pods. <!-- 2026-12-10T11:30:00-08:00 -->
 
 ## MCP / API `update-template` (known footgun)
 <!-- created: 2026-12-06T11:30:00-08:00 -->
+<!-- updated: 2026-12-07T13:33:00-08:00 — env-only PATCH also flips console path -->
 
-**Do not** PATCH template `args` alone. An args-only `update-template` can reset Edit Template → Storage **Persistent storage mount path** from **`/mnt` → `/workspace`** (seen 2026-12-06T11:29 on `uqfngtcno5`).
+**Any** `update-template` can reset Edit Template → Storage **Persistent storage mount path** from **`/mnt` → `/workspace`** — not just args. Seen args-only 2026-12-06T11:29; env-only (Kontext MODELS4) 2026-12-07T12:56. REST often still shows `mounts: {}` while the **console UI** flipped.
 
 | Rule | |
 |---|---|
-| After any template PATCH | Open Edit Template → Storage and confirm path is **`/mnt`** (size may stay 0) |
-| Prefer | Include `mounts.persistent.path=/mnt` in the **same** update body when changing `args` |
-| Never assume | REST `mounts: {}` means the console path is safe — UI path can still flip |
+| Prefer | Do **not** PATCH the template for one-offs — fix the live Pod instead |
+| After any template PATCH | Open Edit Template → Storage and set path back to **`/mnt`** (size may stay 0) |
+| Deploy | Global volume attach path is **not** inherited — set **`/mnt` by hand** every deploy |
+| Never | Global vol or persistent path at **`/workspace`** (bricks Comfy move) |
 
-Human can re-set `/mnt` in the console; agents must not leave it as `/workspace`.
+Hard cursor rule: `.cursor/rules/runpod-template-mount.mdc`.

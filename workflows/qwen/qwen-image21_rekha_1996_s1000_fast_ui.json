@@ -48,10 +48,10 @@
         "secondTabWidth": 65
       },
       "widgets_values": [
-        "split_files/vae/qwen_image_2.1_vae_bf16.safetensors"
+        "qwen_image_2.1_vae_bf16.safetensors"
       ],
       "widgets_values_named": {
-        "vae_name": "split_files/vae/qwen_image_2.1_vae_bf16.safetensors"
+        "vae_name": "qwen_image_2.1_vae_bf16.safetensors"
       }
     },
     {
@@ -242,12 +242,12 @@
         "secondTabWidth": 65
       },
       "widgets_values": [
-        "split_files/text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+        "qwen3vl_8b_int8_convrot.safetensors",
         "qwen_image",
         "default"
       ],
       "widgets_values_named": {
-        "clip_name": "split_files/text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+        "clip_name": "qwen3vl_8b_int8_convrot.safetensors",
         "type": "qwen_image",
         "device": "default"
       }
@@ -397,11 +397,11 @@
         "secondTabWidth": 65
       },
       "widgets_values": [
-        "split_files/diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+        "qwen_image_2.1_int8_convrot.safetensors",
         "default"
       ],
       "widgets_values_named": {
-        "unet_name": "split_files/diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+        "unet_name": "qwen_image_2.1_int8_convrot.safetensors",
         "weight_dtype": "default"
       }
     },

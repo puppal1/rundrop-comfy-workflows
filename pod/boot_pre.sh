@@ -2,6 +2,7 @@
 # created: 2026-12-06T09:45:00-08:00
 # updated: 2026-12-10T00:10:00-08:00 — ensure ComfyUI has Qwen Image 2.1 VAE detect (≥0.48)
 # updated: 2026-12-10T09:13:00-08:00 — Edit-2511 + Heretic TE promote/flatten
+# updated: 2026-12-10T11:30:00-08:00 — HF cache falls back to /workspace when /mnt not mounted
 # Pre-start for template uqfngtcno5: Jupyter (wamuStudio seq) → HF/main checks → pack :8675
 set -euo pipefail
 
@@ -73,13 +74,30 @@ echo "[connect] 9000 Code-Server https://${POD_ID}-9000.proxy.runpod.net  passwo
 echo "[connect] 8675 Pack panel  https://${POD_ID}-8675.proxy.runpod.net/  healthz=/healthz"
 echo "[connect] ==="
 
-# HF cache on global /mnt so Flux/Wan re-downloads don't restart from zero each Pod
-# updated: 2026-12-06T11:47:00-08:00
-mkdir -p /mnt/hf-cache
-export HF_HOME="${HF_HOME:-/mnt/hf-cache}"
-export HF_HUB_CACHE="${HF_HUB_CACHE:-/mnt/hf-cache}"
+# HF cache: prefer durable /mnt when a real volume is mounted; else container disk.
+# created: 2026-12-06T11:47:00-08:00
+# updated: 2026-12-10T11:30:00-08:00 — Community has no global vol; /mnt is not durable
+HF_CACHE_DEFAULT="/mnt/hf-cache"
+if mountpoint -q /mnt 2>/dev/null || findmnt -n /mnt >/dev/null 2>&1; then
+  echo "[boot] /mnt is a mount — using volume HF cache"
+else
+  HF_CACHE_DEFAULT="/workspace/hf-cache"
+  echo "[boot] /mnt is NOT a mount (Community or no volume) — HF cache → /workspace/hf-cache"
+fi
+# If env still points at /mnt/hf-cache but /mnt is not a mount, override
+case "${HF_HOME:-}" in
+  /mnt/*)
+    if ! mountpoint -q /mnt 2>/dev/null && ! findmnt -n /mnt >/dev/null 2>&1; then
+      export HF_HOME="$HF_CACHE_DEFAULT"
+      export HF_HUB_CACHE="$HF_CACHE_DEFAULT"
+    fi
+    ;;
+esac
+mkdir -p "${HF_HOME:-$HF_CACHE_DEFAULT}"
+export HF_HOME="${HF_HOME:-$HF_CACHE_DEFAULT}"
+export HF_HUB_CACHE="${HF_HUB_CACHE:-$HF_HOME}"
 # Stale locks after stall-watchdog kills look like "stuck" forever
-find /workspace/ComfyUI/models /mnt/hf-cache -name '*.lock' -type f -delete 2>/dev/null || true
+find /workspace/ComfyUI/models "$HF_HOME" -name '*.lock' -type f -delete 2>/dev/null || true
 echo "[boot] HF_HOME=$HF_HOME (stall timeout from env HF_DOWNLOAD_STALL_TIMEOUT)"
 
 # Flat loras only: promote nested HF drops (Kijai LoRAs/...) to models/loras/<basename>
@@ -300,13 +318,23 @@ ensure_comfy_qwen21_vae() {
     echo "[boot] WARN: $root is not a git checkout — cannot auto-upgrade for Qwen 2.1 VAE" >&2
     return 0
   fi
-  echo "[boot] ComfyUI missing Qwen Image 2.1 VAE detect — upgrading $root → origin/master"
+  # updated: 2026-12-10T12:20:00-08:00 — Hearmeman image is detached/shallow; use FETCH_HEAD + pip reqs
+  echo "[boot] ComfyUI missing Qwen Image 2.1 VAE detect — upgrading $root → FETCH_HEAD (master)"
   (
     cd "$root"
-    git fetch origin master 2>/dev/null || git fetch origin master:refs/remotes/origin/master --force
+    git fetch origin master --depth=1 2>/dev/null \
+      || git fetch origin master 2>/dev/null \
+      || git fetch origin master:refs/remotes/origin/master --force
     git stash push -u -m "boot_pre-pre-qwen21-vae" 2>/dev/null || true
-    git checkout -B master origin/master 2>/dev/null \
-      || git reset --hard origin/master
+    git reset --hard FETCH_HEAD 2>/dev/null \
+      || git reset --hard origin/master 2>/dev/null \
+      || git checkout -B master origin/master
+    # master needs matching wheels (comfy-aimdo.storage etc.)
+    if [[ -f requirements.txt ]]; then
+      pip install -r requirements.txt --break-system-packages -q \
+        || pip install -U comfy-aimdo comfy-kitchen --break-system-packages -q \
+        || true
+    fi
   ) && echo "[boot] ComfyUI upgraded for Qwen 2.1 VAE" \
     || echo "[boot] WARN: ComfyUI upgrade failed — qwen_image_2.1_vae may WanVAE-mismatch" >&2
 }
