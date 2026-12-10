@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # created: 2026-12-06T09:45:00-08:00
-# updated: 2026-12-09T23:50:00-08:00 — Qwen-Image 2.1 split_files promote; skip flatten of qwen21
+# updated: 2026-12-10T00:10:00-08:00 — ensure ComfyUI has Qwen Image 2.1 VAE detect (≥0.48)
 # Pre-start for template uqfngtcno5: Jupyter (wamuStudio seq) → HF/main checks → pack :8675
 set -euo pipefail
 
@@ -175,6 +175,39 @@ ensure_qwen21_split_files() {
   done
 }
 ensure_qwen21_split_files
+
+# Image ships ComfyUI 0.36.0 which misloads qwen_image_2.1_vae as Wan 2.2 (shape mismatch).
+# PR #16400 (Qwen Image 2.1) needs Comfy ≥ ~0.48 — pull origin/master when detector missing.
+# created: 2026-12-10T00:10:00-08:00
+ensure_comfy_qwen21_vae() {
+  local root=""
+  if [[ -f /workspace/ComfyUI/comfy/sd.py ]]; then
+    root=/workspace/ComfyUI
+  elif [[ -f /ComfyUI/comfy/sd.py ]]; then
+    root=/ComfyUI
+  else
+    echo "[boot] WARN: ComfyUI sd.py not found — skip Qwen 2.1 VAE version check"
+    return 0
+  fi
+  if grep -q 'Qwen Image 2.1 VAE' "$root/comfy/sd.py" 2>/dev/null; then
+    echo "[boot] ComfyUI already has Qwen Image 2.1 VAE detect ($root)"
+    return 0
+  fi
+  if [[ ! -d "$root/.git" ]]; then
+    echo "[boot] WARN: $root is not a git checkout — cannot auto-upgrade for Qwen 2.1 VAE" >&2
+    return 0
+  fi
+  echo "[boot] ComfyUI missing Qwen Image 2.1 VAE detect — upgrading $root → origin/master"
+  (
+    cd "$root"
+    git fetch origin master 2>/dev/null || git fetch origin master:refs/remotes/origin/master --force
+    git stash push -u -m "boot_pre-pre-qwen21-vae" 2>/dev/null || true
+    git checkout -B master origin/master 2>/dev/null \
+      || git reset --hard origin/master
+  ) && echo "[boot] ComfyUI upgraded for Qwen 2.1 VAE" \
+    || echo "[boot] WARN: ComfyUI upgrade failed — qwen_image_2.1_vae may WanVAE-mismatch" >&2
+}
+ensure_comfy_qwen21_vae
 
 # Image downloads often finish after this script; re-run once Comfy is up (best-effort)
 ( sleep 180; flatten_loras; flatten_diffusion; ensure_qwen21_split_files ) >/tmp/flatten_loras.log 2>&1 &

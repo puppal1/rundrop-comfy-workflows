@@ -2,8 +2,9 @@
 <!-- created: 2026-12-06T00:42:00-08:00 -->
 <!-- updated: 2026-12-06T09:45:00-08:00 — pack docs + :8675 panel -->
 <!-- updated: 2026-12-06T11:30:00-08:00 — template id uqfngtcno5 + MCP mount footgun -->
+<!-- updated: 2026-12-10T00:10:00-08:00 — Qwen 2.1 VAE Comfy upgrade + workflows/qwen -->
 
-Prompt-blank ComfyUI workflows + **operator pack** for Runpod template **`uqfngtcno5`** (Wan SVI + Flux; was `50qjva6kfr`).
+Prompt-blank ComfyUI workflows + **operator pack** for Runpod template **`uqfngtcno5`** (Wan SVI + Flux + Qwen 2.1; was `50qjva6kfr`).
 
 **Pod deploy:** https://console.runpod.io/deploy?template=uqfngtcno5  
 **Hub:** `.runpod/` + `handler.py` — see [`HUB_PUBLISH.md`](HUB_PUBLISH.md).
@@ -20,7 +21,8 @@ Prompt-blank ComfyUI workflows + **operator pack** for Runpod template **`uqfngt
 | [`LORA_NOTES.md`](LORA_NOTES.md) | Stock LoRAs — when to use which (not ID LoRAs) |
 | [`FLUX_TO_WAN.md`](FLUX_TO_WAN.md) | Flux still → Wan I2V handoff (dir convention) |
 | [`THIRD_PARTY.md`](THIRD_PARTY.md) | Provenance / upstream credit |
-| `pod/boot_pre.sh` + `pod/sidecar.py` | Boot cheat-sheet, HF_TOKEN fail, **:8675** `/healthz` |
+| `pod/boot_pre.sh` + `pod/sidecar.py` | Boot cheat-sheet, HF_TOKEN fail, **:8675** `/healthz`, Qwen 2.1 split_files + Comfy ≥0.48 VAE fix |
+| [`workflows/qwen/`](workflows/qwen/) | Qwen-Image **2.1** s1000 UI/API — needs Comfy **≥0.48** for VAE <!-- 2026-12-10T00:10:00-08:00 --> |
 
 Raw WF URLs: `https://raw.githubusercontent.com/puppal1/rundrop-comfy-workflows/main/<file>.json`
 
