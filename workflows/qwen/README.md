@@ -41,5 +41,17 @@ Same seed + same calm prompt → swap only the LoRA node to compare s1000 vs fin
 
 ## Speed
 <!-- created: 2026-12-10T00:22:00-08:00 -->
+<!-- updated: 2026-12-10T00:32:00-08:00 — official cfg1/euler + Turbo 8-step -->
 
-Default compare graphs use **steps=16**, **cfg=3.5** (was 28 / 4). Draft at 768² then keeper at 1024² if needed. Qwen 2.1 DiT is heavy — expect ~1–2 min/gen on L40S even at 16 steps.
+Qwen 2.1 is heavier than Flux fp8 — ~55–60s/gen at cfg 3.5 / `res_multistep` / 16–28 on L40S is expected (~5× Flux).
+
+| Path | Settings | Expect |
+|---|---|---|
+| **Fast (use this)** | `euler` · `simple` · **cfg 1** · **8 steps** + Turbo LoRA | ~10–20s class |
+| Draft | same, 768² | faster still |
+| Quality ID | `euler` · cfg 1 · 20–25 · **no** Turbo | slower, better face |
+
+- Official Qwen path is **cfg 1** (skips negative — free 2×). Your cfg 3.5–4 was paying for a useless neg pass.
+- Prefer `euler` over `res_multistep`.
+- Turbo file: `qwen_image_2.1_turbo_lora_avg_rank_178_bf16.safetensors` (on Comfy + `/mnt/loras`). Stack **after** Rekha LoRA via `LoraLoaderModelOnly`. Fast graph: `qwen-image21_rekha_1996_s1000_fast_api.json`.
+- `strength_clip` **0**. Turbo can soften ID — if face drifts, drop Turbo and keep cfg1/euler/16.
