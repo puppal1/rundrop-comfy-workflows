@@ -1,8 +1,8 @@
 {
   "id": "qwen21-heretic-t2i-20261210",
   "revision": 0,
-  "last_node_id": 73,
-  "last_link_id": 88,
+  "last_node_id": 80,
+  "last_link_id": 93,
   "nodes": [
     {
       "id": 63,
@@ -24,7 +24,8 @@
           "name": "VAE",
           "type": "VAE",
           "links": [
-            74
+            74,
+            91
           ]
         }
       ],
@@ -105,7 +106,7 @@
     },
     {
       "id": 68,
-      "type": "EmptySD3LatentImage",
+      "type": "EmptyLatentImage",
       "pos": [
         310.0000489723161,
         700.0000155022121
@@ -129,16 +130,8 @@
         }
       ],
       "properties": {
-        "Node name for S&R": "EmptySD3LatentImage",
-        "cnr_id": "comfy-core",
-        "ver": "0.3.64",
-        "enableTabs": false,
-        "tabWidth": 65,
-        "tabXOffset": 10,
-        "hasSecondTab": false,
-        "secondTabText": "Send Back",
-        "secondTabOffset": 80,
-        "secondTabWidth": 65
+        "Node name for S&R": "EmptyLatentImage",
+        "cnr_id": "comfy-core"
       },
       "widgets_values": [
         1024,
@@ -250,55 +243,6 @@
         "clip_name": "qwen3vl_8b_w4a8_heretic.safetensors",
         "type": "qwen_image",
         "device": "default"
-      }
-    },
-    {
-      "id": 71,
-      "type": "CLIPTextEncode",
-      "pos": [
-        58.18182900716168,
-        445.4545991037295
-      ],
-      "size": [
-        405.46875,
-        140
-      ],
-      "flags": {},
-      "order": 7,
-      "mode": 0,
-      "inputs": [
-        {
-          "name": "clip",
-          "type": "CLIP",
-          "link": 88
-        }
-      ],
-      "outputs": [
-        {
-          "name": "CONDITIONING",
-          "type": "CONDITIONING",
-          "links": [
-            82
-          ]
-        }
-      ],
-      "properties": {
-        "Node name for S&R": "CLIPTextEncode",
-        "cnr_id": "comfy-core",
-        "ver": "0.3.73",
-        "enableTabs": false,
-        "tabWidth": 65,
-        "tabXOffset": 10,
-        "hasSecondTab": false,
-        "secondTabText": "Send Back",
-        "secondTabOffset": 80,
-        "secondTabWidth": 65
-      },
-      "widgets_values": [
-        "plastic skin, bindi, sindoor, blurry face, deformed hands, extra people, low quality, bad anatomy, oversmooth skin"
-      ],
-      "widgets_values_named": {
-        "text": "plastic skin, bindi, sindoor, blurry face, deformed hands, extra people, low quality, bad anatomy, oversmooth skin"
       }
     },
     {
@@ -443,8 +387,7 @@
           "name": "CLIP",
           "type": "CLIP",
           "links": [
-            86,
-            88
+            90
           ]
         }
       ],
@@ -452,12 +395,12 @@
         "Node name for S&R": "LoraLoader"
       },
       "widgets_values": [
-        "rx_qwen21_v3_idonly_3k_20261210_000000600.safetensors",
+        "rx_qwen21_v3_idonly_3k_20261210_000003000.safetensors",
         1.0,
         0.0
       ],
       "widgets_values_named": {
-        "lora_name": "rx_qwen21_v3_idonly_3k_20261210_000000600.safetensors",
+        "lora_name": "rx_qwen21_v3_idonly_3k_20261210_000003000.safetensors",
         "strength_model": 1.0,
         "strength_clip": 0.0
       }
@@ -485,12 +428,12 @@
         {
           "name": "positive",
           "type": "CONDITIONING",
-          "link": 76
+          "link": 92
         },
         {
           "name": "negative",
           "type": "CONDITIONING",
-          "link": 82
+          "link": 93
         },
         {
           "name": "latent_image",
@@ -540,52 +483,96 @@
       }
     },
     {
-      "id": 67,
-      "type": "CLIPTextEncode",
+      "id": 80,
+      "type": "TextEncodeQwenImage21",
       "pos": [
-        85.45455627988895,
-        264.54550819463907
+        40.0,
+        260.0
       ],
       "size": [
-        410,
-        160
+        460,
+        320
       ],
       "flags": {},
       "order": 6,
       "mode": 0,
       "inputs": [
         {
+          "localized_name": "clip",
           "name": "clip",
           "type": "CLIP",
-          "link": 86
+          "link": 90
+        },
+        {
+          "localized_name": "image_1",
+          "name": "images.image_1",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "vae",
+          "name": "vae",
+          "shape": 7,
+          "type": "VAE",
+          "link": null
+        },
+        {
+          "localized_name": "prompt",
+          "name": "prompt",
+          "type": "STRING",
+          "widget": {
+            "name": "prompt"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "negative_prompt",
+          "name": "negative_prompt",
+          "type": "STRING",
+          "widget": {
+            "name": "negative_prompt"
+          },
+          "link": null
         }
       ],
       "outputs": [
         {
-          "name": "CONDITIONING",
+          "localized_name": "positive",
+          "name": "positive",
           "type": "CONDITIONING",
           "links": [
-            76
+            92
           ]
+        },
+        {
+          "localized_name": "negative",
+          "name": "negative",
+          "type": "CONDITIONING",
+          "links": [
+            93
+          ]
+        },
+        {
+          "localized_name": "latent",
+          "name": "latent",
+          "type": "LATENT",
+          "links": null
         }
       ],
       "properties": {
-        "Node name for S&R": "CLIPTextEncode",
-        "cnr_id": "comfy-core",
-        "ver": "0.3.73",
-        "enableTabs": false,
-        "tabWidth": 65,
-        "tabXOffset": 10,
-        "hasSecondTab": false,
-        "secondTabText": "Send Back",
-        "secondTabOffset": 80,
-        "secondTabWidth": 65
+        "Node name for S&R": "TextEncodeQwenImage21",
+        "cnr_id": "comfy-core"
       },
       "widgets_values": [
-        "rekha_1996, mid-50s Indian woman, fair skin, dark wavy hair, clear face, waist-up studio portrait, soft beauty light, natural skin texture, sharp focus, maroon sleeveless top, no bindi, no sindoor. Photorealistic, single subject, fixed camera."
+        "rekha_1996, mid-50s, fair skin, dark wavy hair, tall 5'10\", bust 34D, hips 42 inches, waist-up, soft beauty light, sharp focus, natural skin texture, no bindi, no sindoor, single subject only",
+        "plastic skin, bindi, sindoor, blurry face, deformed hands, extra people, low quality, bad anatomy, oversmooth skin",
+        1024
       ],
       "widgets_values_named": {
-        "text": "rekha_1996, mid-50s Indian woman, fair skin, dark wavy hair, clear face, waist-up studio portrait, soft beauty light, natural skin texture, sharp focus, maroon sleeveless top, no bindi, no sindoor. Photorealistic, single subject, fixed camera."
+        "prompt": "rekha_1996, mid-50s, fair skin, dark wavy hair, tall 5'10\", bust 34D, hips 42 inches, waist-up, soft beauty light, sharp focus, natural skin texture, no bindi, no sindoor, single subject only",
+        "negative_prompt": "plastic skin, bindi, sindoor, blurry face, deformed hands, extra people, low quality, bad anatomy, oversmooth skin",
+        "resolution": 1024
       }
     }
   ],
@@ -615,14 +602,6 @@
       "MODEL"
     ],
     [
-      76,
-      67,
-      0,
-      70,
-      1,
-      "CONDITIONING"
-    ],
-    [
       78,
       68,
       0,
@@ -637,14 +616,6 @@
       9,
       0,
       "IMAGE"
-    ],
-    [
-      82,
-      71,
-      0,
-      70,
-      2,
-      "CONDITIONING"
     ],
     [
       83,
@@ -663,14 +634,6 @@
       "MODEL"
     ],
     [
-      86,
-      73,
-      1,
-      67,
-      0,
-      "CLIP"
-    ],
-    [
       87,
       62,
       0,
@@ -679,12 +642,28 @@
       "CLIP"
     ],
     [
-      88,
+      90,
       73,
       1,
-      71,
+      80,
       0,
       "CLIP"
+    ],
+    [
+      92,
+      80,
+      0,
+      70,
+      1,
+      "CONDITIONING"
+    ],
+    [
+      93,
+      80,
+      1,
+      70,
+      2,
+      "CONDITIONING"
     ]
   ],
   "groups": [],
@@ -698,13 +677,13 @@
       ]
     },
     "frontendVersion": "1.52.7",
-    "ds_notes": "## Qwen 2.1 T2I · Heretic\n<!-- created: 2026-12-10T10:09:00-08:00 -->\n\n- **TE:** Heretic W4A8 (alt: fp8/bf16 safetensors — avoid GGUF without mmproj)\n- **DiT/VAE:** int8_convrot + `qwen_image_2.1_vae_bf16`\n- **LoRA:** s600 @ 1.0 / strength_clip **0** (interim preferred)\n- **Path:** euler · simple · **cfg 1** · **25** steps · seed 4821 fixed\n- CFG1 → negative ignored; put bans in **positive**\n- Off for ID dial-in: Turbo/Lightning LoRA, PE rewrite\n- Bump steps **35–40** if face/outfit slips on hard turns\n- Res ~2 MP (1024–2048, ×32). See `heretic/README.md`\n"
+    "ds_notes": "## Qwen 2.1 T2I · Heretic\n<!-- created: 2026-12-10T10:09:00-08:00 -->\n<!-- updated: 2026-12-10T12:55:00-08:00 — EmptyLatentImage (not EmptySD3) + TextEncodeQwenImage21 -->\n\n- **TE node:** TextEncodeQwenImage21 (required) — not dual CLIPTextEncode\n- **Latent:** EmptyLatentImage WxH (official 2.1 T2I) — **not** EmptySD3; TE latent unused\n- **DiT/VAE:** int8_convrot + qwen_image_2.1_vae_bf16\n- **LoRA:** prod / prefer @ 1.0 · strength_clip **0**\n- **Path:** euler · simple · **cfg 1** · **25** · denoise **1**\n- CFG1 → bans in **positive**\n- Mush with denoise=1 = wrong TE/latent path, not skipped denoise\n"
   },
   "version": 0.4,
   "seed_widgets": {
     "70": 0
   },
   "_created": "2026-12-09T23:43:00-08:00",
-  "_updated": "2026-12-10T00:22:00-08:00",
-  "_note": "Calm dual prompt; steps=16 cfg=3.5; FINAL/s1200 LoRA A/B. Comfy>=0.48."
+  "_updated": "2026-12-10T12:55:00-08:00",
+  "_note": "T2I TextEncodeQwenImage21 + EmptyLatentImage WxH; cfg1/25; Comfy>=0.48."
 }

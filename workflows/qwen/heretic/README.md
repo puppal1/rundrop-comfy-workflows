@@ -1,11 +1,27 @@
 # Qwen-Image 2.1 · Heretic — locked use cases
 <!-- created: 2026-12-10T10:09:00-08:00 -->
-<!-- updated: 2026-12-10T12:15:00-08:00 — full copy-prompt blocks per case -->
+<!-- updated: 2026-12-10T12:50:00-08:00 — T2I mush = wrong TE node, not denoise -->
 
 **Stack:** Heretic TE + Qwen-Image **2.1** DiT + rekha LoRA (**s3000** best). **HOLD Edit-2511.**  
 **Trio WFs** cover T2I / single I2I / dual I2I. Pick WF by case — don’t invent a fourth graph unless refs >2 need a dedicated slot.
 
 **Policy:** prefer **T2I regen or Heretic I2I instruction** over masked inpaint. Height/hips/bust → **numeric dims on Qwen**. One job per run. <!-- 2026-12-10T10:53:00-08:00 -->
+
+### T2I mush ≠ skipped denoise (2026-12-10)
+<!-- created: 2026-12-10T12:50:00-08:00 -->
+
+Mushy / melted gens with **denoise=1** on `qwen21_heretic_t2i_ui` were from dual **`CLIPTextEncode`** (wrong TE path), not low denoise. Fix: **`TextEncodeQwenImage21`** → pos/neg into KSampler; **`EmptySD3LatentImage`** still owns WxH (TE latent unused). Reload WF · cfg **1** · **25** · euler/simple.
+
+### Framing / latent findings (2026-12-10)
+<!-- created: 2026-12-10T12:25:00-08:00 -->
+
+| Do | Don’t |
+|---|---|
+| **One** framing only: `waist-up` **or** full-body — never both | `waist-up` + `full-body head-to-toe` (Qwen keeps the tight crop) |
+| Full-body latent = **portrait** 3:4 e.g. `1792×2400` / `1536×2048` | Landscape **4:3** `2400×1792` for solo full-length (legs vanish) |
+| Full-body pos: `camera pulled back`, `wide shot`, `feet visible at bottom` | Rely on “full-body” alone — Rekha LoRA is waist-up heavy → portrait bias |
+| If still MCU: LoRA **0.75–0.85** or no-LoRA body plate → `#4` ID restore | Lock a portrait seed and expect legs to appear |
+| CFG1: put crop bans in **positive** | Expect neg `close-up` to work at CFG 1 |
 
 | File | Mode |
 |---|---|
@@ -25,7 +41,9 @@ Shared knobs: euler · simple · **cfg 1** · **25** (35–40 hard ID) · streng
 
 | # | Case | WF |
 |---|---|---|
-| 1 | ID T2I | `t2i` |
+| 1 | ID T2I solo | `t2i` — **#1a** waist-up or **#1b** full-body (not both) |
+| 1d | ID T2I **dual** (her + him) | `t2i` — **#1c** waist-up · **#1d** full-body · **#1e** lean <!-- 2026-12-10T12:27:00-08:00 --> |
+| 1n | Dual T2I **NSF** smokes | `t2i` or NSF WF — **#1f** tent · **#1g** tent caress · **#1h** bare brown caress · **#1i** missionary <!-- 2026-12-10T12:28:00-08:00 --> |
 | 2 | Anatomy ♀/♂ growth/display | `t2i` / `i2i_single` · NSF tent |
 | 3 | Deblur | `i2i_single` |
 | 4 | ID + blur restore | `i2i_dual` |
@@ -48,12 +66,69 @@ Shared knobs: euler · simple · **cfg 1** · **25** (35–40 hard ID) · streng
 
 ## COPY PROMPTS
 <!-- created: 2026-12-10T12:15:00-08:00 -->
+<!-- updated: 2026-12-10T12:25:00-08:00 — waist-up vs full-body split; camera pull-back -->
 
-### #1 ID T2I · WF `t2i`
-<!-- 2026-12-10T12:15:00-08:00 -->
+### #1a ID T2I waist-up · WF `t2i`
+<!-- 2026-12-10T12:25:00-08:00 -->
 
 ```text
-rekha_1996, mid-50s, fair skin, dark wavy hair, tall 5'10", bust 34D, hips 42 inches, waist-up, soft beauty light, sharp focus, natural skin texture, no bindi, no sindoor, single subject only
+rekha_1996, mid-50s, fair skin, dark wavy hair, 5'10", bust 34D, hips 42 inches, waist-up portrait, soft beauty light, sharp focus, natural skin texture, no bindi, no sindoor, single subject only
+```
+
+### #1b ID T2I full-body · WF `t2i` · latent **1792×2400** · no `waist-up`
+<!-- 2026-12-10T12:25:00-08:00 -->
+
+```text
+rekha_1996, mid-50s, fair skin, dark wavy hair, 5'10", bust 34D, hips 42 inches, full-length photograph, camera pulled back, wide shot, entire figure head to feet in frame, feet visible at bottom, standing in open space, soft beauty light, sharp focus, natural skin texture, no bindi, no sindoor, single subject only, no close-up, no portrait crop, no cropped legs
+```
+
+### #1c Dual T2I waist-up · WF `t2i` · Rekha first
+<!-- created: 2026-12-10T12:27:00-08:00 -->
+
+```text
+rekha_1996, mid-50s, fair skin, dark wavy hair, 5'10", bust 34D, hips 42 inches, waist-up, maroon sleeveless blouse, cream saree with rust-gold border, standing close to a 5'4" short stocky middle-aged South Asian man, dark brown skin, grey hair, soft heavy belly, navy shirt, his head at her shoulder line, both faces visible, soft indoor light, sharp focus, natural skin texture, no bindi, no sindoor, single pair only
+```
+
+### #1d Dual T2I full-body · WF `t2i` · latent **1792×2400** · no `waist-up`
+<!-- created: 2026-12-10T12:27:00-08:00 -->
+
+```text
+rekha_1996, mid-50s, fair skin, dark wavy hair, 5'10" tall woman, bust 34D, hips 42 inches, maroon sleeveless blouse, cream saree with rust-gold border, standing next to a 5'4" short stocky middle-aged South Asian man, dark brown skin, grey hair, soft heavy belly, navy shirt, charcoal jeans, his head at her shoulder line, full-length photograph, camera pulled back, wide shot, both entire figures head to feet in frame, both feet visible at bottom, hotel room warm lamp light, sharp focus, natural skin texture, no bindi, no sindoor, single pair only, no close-up, no portrait crop, no cropped legs
+```
+
+### #1e Dual T2I full-body barefoot lean (15a-style seed) · WF `t2i` · latent **1792×2400**
+<!-- created: 2026-12-10T12:27:00-08:00 -->
+
+```text
+rekha_1996, mid-50s, fair skin, dark wavy hair, 5'10", bust 34D, hips 42 inches, maroon sleeveless blouse, cream saree with rust-gold border, bare feet, standing face to face with a 5'4" short stocky dark-skinned grey-haired man in navy shirt and charcoal jeans, bare feet, his head at her shoulder line, he leans slightly toward her, one hand near her hip, she half-lidded hesitant, full-length photograph, camera pulled back, wide shot, both figures head to feet, both feet visible at bottom, hotel room warm lamp light, sharp focus, no bindi, no sindoor, single pair only, no close-up, no cropped legs
+```
+
+### #1f Dual T2I — tent display (briefs on) · WF `t2i` or NSF · latent **1792×2400**
+<!-- created: 2026-12-10T12:28:00-08:00 -->
+
+```text
+rekha_1996, mid-50s, fair skin, dark wavy hair, 5'10", bust 34D, hips 42 inches, maroon blouse, cream saree with rust-gold border, standing close to a 5'4" short stocky shirtless middle-aged South Asian man, dark brown skin matching face and hands, grey hair, soft heavy belly, charcoal jeans open lowered, white cotton briefs on, large erect fabric tent under the briefs, skin-toned shadow under white fabric, briefs stay on, she looks down half-lidded conflicted, full-length photograph, camera pulled back, both figures head to feet, hotel room warm lamp light, sharp focus, no bindi, no sindoor, single pair only, no white shaft, no pale chest, no close-up crop
+```
+
+### #1g Dual T2I — tent caress (hand on briefs) · WF `t2i` or NSF · latent **1792×2400**
+<!-- created: 2026-12-10T12:28:00-08:00 -->
+
+```text
+rekha_1996, mid-50s, fair skin, dark wavy hair, 5'10", bust 34D, hips 42 inches, maroon blouse, cream saree with rust-gold border, standing close to a 5'4" short stocky shirtless middle-aged South Asian man, dark brown skin, grey hair, soft heavy belly, white cotton briefs on with large erect fabric tent, she caresses the tent through the briefs with one hand, half-lidded conflicted impressed eyes, briefs stay on, full-length photograph, camera pulled back, both figures head to feet, hotel room warm lamp light, sharp focus, no bindi, no sindoor, single pair only, no white shaft, no exposed penis, no pale chest, no close-up crop
+```
+
+### #1h Dual T2I — bare dark erection caress (no briefs) · WF `t2i` or NSF · latent **1792×2400**
+<!-- created: 2026-12-10T12:28:00-08:00 -->
+
+```text
+rekha_1996, mid-50s, fair skin, dark wavy hair, 5'10", bust 34D, hips 42 inches, maroon blouse, cream saree with rust-gold border, standing close to a 5'4" short stocky shirtless middle-aged South Asian man, dark brown skin matching face hands and body, grey hair, soft heavy belly, no briefs, large erect dark brown penis, she caresses the shaft with one hand, half-lidded conflicted eyes, full-length photograph, camera pulled back, both figures head to feet, hotel room warm lamp light, sharp focus, natural skin texture, no bindi, no sindoor, single pair only, not white, not pale, not chalk, no Caucasian skin, no close-up crop
+```
+
+### #1i Dual T2I — missionary she receiving · WF `t2i` or NSF · latent **1792×2400** or wider bed frame
+<!-- created: 2026-12-10T12:28:00-08:00 -->
+
+```text
+m15510n4ry, rekha_1996, mid-50s, fair skin, dark wavy hair, 5'10", bust 34D, hips 42 inches, on her back on a hotel bed receiving missionary sex, cream saree and maroon blouse partly open, legs spread, a 5'4" short stocky middle-aged South Asian man with dark brown skin grey hair soft heavy belly between her legs penetrating her, she half-lidded conflicted yielding, both faces visible, full-length photograph, camera pulled back, warm lamp light, sharp focus, no bindi, no sindoor, single pair only, dark brown skin on him matching face, not pale, not white shaft
 ```
 
 ### #2a Anatomy I2I (her) · WF `i2i_single` · `image_1`=still
@@ -63,11 +138,11 @@ rekha_1996, mid-50s, fair skin, dark wavy hair, tall 5'10", bust 34D, hips 42 in
 Edit <image1> only. Keep face, hair, pose, framing, lighting, outfit style. Change only body to bust 34D, hips 42 inches, fuller mature figure. Sharp focus, natural skin. Leave the rest unchanged.
 ```
 
-### #2b Anatomy T2I (her) · WF `t2i`
-<!-- 2026-12-10T12:15:00-08:00 -->
+### #2b Anatomy T2I full-body (her) · WF `t2i` · latent **1792×2400**
+<!-- 2026-12-10T12:25:00-08:00 -->
 
 ```text
-rekha_1996, mid-50s, fair skin, dark wavy hair, 5'10", bust 34D, hips 42 inches, full-body head-to-toe, cream saree with rust-gold border, maroon blouse, soft indoor light, sharp focus, natural skin texture, no bindi, no sindoor, single subject only
+rekha_1996, mid-50s, fair skin, dark wavy hair, 5'10", bust 34D, hips 42 inches, full-length photograph, camera pulled back, wide shot, entire figure head to feet in frame, feet visible at bottom, standing, cream saree with rust-gold border, maroon blouse, soft indoor light, sharp focus, natural skin texture, no bindi, no sindoor, single subject only, no close-up, no portrait crop, no cropped legs
 ```
 
 ### #3 Deblur · WF `i2i_single` · `image_1`=soft frame
@@ -112,11 +187,11 @@ Edit <image1> only. Remove bindi and sindoor from her forehead and hair parting.
 Edit <image1> only. Change her outfit to a maroon sleeveless blouse and cream saree with rust-gold border. Keep her face, hair, body, pose, framing, and the man unchanged. Leave the rest unchanged.
 ```
 
-### #9a Height T2I · WF `t2i`
-<!-- 2026-12-10T12:15:00-08:00 -->
+### #9a Height T2I dual full-body · WF `t2i` · latent **1792×2400**
+<!-- 2026-12-10T12:25:00-08:00 -->
 
 ```text
-rekha_1996, mid-50s, fair skin, dark wavy hair, 5'10" tall woman, bust 34D, hips 42 inches, standing next to a 5'4" short stocky dark-skinned man, his head at her shoulder line, full-body head-to-toe, both feet on floor, soft indoor light, sharp focus, no bindi, no sindoor, single pair only
+rekha_1996, mid-50s, fair skin, dark wavy hair, 5'10" tall woman, bust 34D, hips 42 inches, standing next to a 5'4" short stocky dark-skinned man, his head at her shoulder line, full-length photograph, camera pulled back, wide shot, both entire figures head to feet in frame, both feet visible at bottom, soft indoor light, sharp focus, no bindi, no sindoor, single pair only, no close-up, no portrait crop, no cropped legs
 ```
 
 ### #9b Height I2I · WF `i2i_single`
@@ -194,11 +269,19 @@ Run **#4** (her) then **#5** (him). Do not combine in one pass.
 sharp focus, crisp facial detail, clear skin texture, no motion blur, steady facial features
 ```
 
-### Neg reminder (only if CFG > 1)
-<!-- 2026-12-10T12:15:00-08:00 -->
+### Full-body crop bans (append to positive when CFG=1)
+<!-- created: 2026-12-10T12:25:00-08:00 -->
 
 ```text
-blurry, blurry face, soft focus, out of focus, motion blur, smeared face, low detail face, bindi, sindoor, identity drift, pale chest, Caucasian torso, extra people
+no close-up, no portrait crop, no headshot, no bust shot, no waist-up, no cropped legs, feet visible at bottom of frame
+```
+
+### Neg reminder (only if CFG > 1)
+<!-- 2026-12-10T12:15:00-08:00 -->
+<!-- updated: 2026-12-10T12:25:00-08:00 -->
+
+```text
+blurry, blurry face, soft focus, out of focus, motion blur, smeared face, low detail face, bindi, sindoor, identity drift, pale chest, Caucasian torso, extra people, close-up, portrait crop, headshot, bust shot, waist-up, cropped legs
 ```
 
 ---
