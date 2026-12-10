@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # created: 2026-12-06T09:45:00-08:00
 # updated: 2026-12-10T00:10:00-08:00 — ensure ComfyUI has Qwen Image 2.1 VAE detect (≥0.48)
+# updated: 2026-12-10T09:13:00-08:00 — Edit-2511 + Heretic TE promote/flatten
 # Pre-start for template uqfngtcno5: Jupyter (wamuStudio seq) → HF/main checks → pack :8675
 set -euo pipefail
 
@@ -176,6 +177,108 @@ ensure_qwen21_split_files() {
 }
 ensure_qwen21_split_files
 
+# Flat promote nested TE/VAE drops (Edit 2.5-VL TE, Heretic, classic qwen_image_vae)
+# created: 2026-12-10T09:13:00-08:00
+flatten_text_encoders() {
+  local root="/workspace/ComfyUI/models/text_encoders"
+  [[ -d "$root" ]] || root="/ComfyUI/models/text_encoders"
+  [[ -d "$root" ]] || return 0
+  find "$root" -mindepth 2 -type f \( -name '*.safetensors' -o -name '*.gguf' \) -print0 2>/dev/null \
+    | while IFS= read -r -d '' f; do
+        local b; b="$(basename "$f")"
+        # keep stock Qwen 2.1 INT8 under split_files/ for UI widget paths
+        case "$b" in
+          qwen3vl_8b_int8_convrot.safetensors) continue ;;
+        esac
+        if [[ ! -e "$root/$b" ]]; then
+          mv "$f" "$root/$b" && echo "[boot] flattened text_encoder $b"
+        fi
+      done
+}
+flatten_text_encoders
+
+flatten_vae() {
+  local root="/workspace/ComfyUI/models/vae"
+  [[ -d "$root" ]] || root="/ComfyUI/models/vae"
+  [[ -d "$root" ]] || return 0
+  find "$root" -mindepth 2 -type f -name '*.safetensors' -print0 2>/dev/null \
+    | while IFS= read -r -d '' f; do
+        local b; b="$(basename "$f")"
+        case "$b" in
+          qwen_image_2.1_vae_bf16.safetensors) continue ;;
+        esac
+        if [[ ! -e "$root/$b" ]]; then
+          mv "$f" "$root/$b" && echo "[boot] flattened vae $b"
+        fi
+      done
+}
+flatten_vae
+
+# Qwen-Image-Edit 2511 DiT + 2.5-VL TE + classic VAE + Heretic W4A8 TE
+# created: 2026-12-10T09:13:00-08:00
+ensure_qwen_edit_heretic() {
+  local dm="/workspace/ComfyUI/models/diffusion_models"
+  local te="/workspace/ComfyUI/models/text_encoders"
+  local vae="/workspace/ComfyUI/models/vae"
+  [[ -d "$dm" ]] || dm="/ComfyUI/models/diffusion_models"
+  [[ -d "$te" ]] || te="/ComfyUI/models/text_encoders"
+  [[ -d "$vae" ]] || vae="/ComfyUI/models/vae"
+  mkdir -p "$dm" "$te" "$vae" \
+    /mnt/models/qwen-image-edit-2511/diffusion_models \
+    /mnt/models/qwen-image-edit-2511/text_encoders \
+    /mnt/models/qwen-image-edit-2511/vae \
+    /mnt/models/text_encoders
+
+  _promote() {
+    local dest="$1"; shift
+    local src
+    for src in "$@"; do
+      if [[ -f "$src" ]]; then
+        if [[ ! -e "$dest" ]]; then
+          cp -n "$src" "$dest" && echo "[boot] edit/heretic placed $(basename "$dest")"
+        fi
+        return 0
+      fi
+    done
+    return 1
+  }
+
+  # Edit-2511 int8 DiT → flat diffusion_models/
+  _promote "$dm/qwen_image_edit_2511_int8_convrot.safetensors" \
+    "$dm/split_files/diffusion_models/qwen_image_edit_2511_int8_convrot.safetensors" \
+    "$dm/diffusion_models/qwen_image_edit_2511_int8_convrot.safetensors" \
+    "/mnt/models/qwen-image-edit-2511/diffusion_models/qwen_image_edit_2511_int8_convrot.safetensors" || true
+
+  # Edit TE (Qwen2.5-VL 7B fp8)
+  _promote "$te/qwen_2.5_vl_7b_fp8_scaled.safetensors" \
+    "$te/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors" \
+    "$te/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors" \
+    "/mnt/models/qwen-image-edit-2511/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors" || true
+
+  # Classic Edit VAE (not 2.1)
+  _promote "$vae/qwen_image_vae.safetensors" \
+    "$vae/split_files/vae/qwen_image_vae.safetensors" \
+    "$vae/vae/qwen_image_vae.safetensors" \
+    "/mnt/models/qwen-image-edit-2511/vae/qwen_image_vae.safetensors" || true
+
+  # Heretic W4A8 TE (NS swap for Qwen-Image 2.1; same DiT LoRA)
+  _promote "$te/qwen3vl_8b_w4a8_heretic.safetensors" \
+    "$te/text_encoders/qwen3vl_8b_w4a8_heretic.safetensors" \
+    "/mnt/models/text_encoders/qwen3vl_8b_w4a8_heretic.safetensors" || true
+
+  for pair in \
+    "$dm/qwen_image_edit_2511_int8_convrot.safetensors:/mnt/models/qwen-image-edit-2511/diffusion_models/qwen_image_edit_2511_int8_convrot.safetensors" \
+    "$te/qwen_2.5_vl_7b_fp8_scaled.safetensors:/mnt/models/qwen-image-edit-2511/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors" \
+    "$vae/qwen_image_vae.safetensors:/mnt/models/qwen-image-edit-2511/vae/qwen_image_vae.safetensors" \
+    "$te/qwen3vl_8b_w4a8_heretic.safetensors:/mnt/models/text_encoders/qwen3vl_8b_w4a8_heretic.safetensors"; do
+    local s="${pair%%:*}" d="${pair##*:}"
+    if [[ -f "$s" && ! -e "$d" ]]; then
+      cp -n "$s" "$d" && echo "[boot] edit/heretic → mnt $(basename "$d")"
+    fi
+  done
+}
+ensure_qwen_edit_heretic
+
 # Image ships ComfyUI 0.36.0 which misloads qwen_image_2.1_vae as Wan 2.2 (shape mismatch).
 # PR #16400 (Qwen Image 2.1) needs Comfy ≥ ~0.48 — pull origin/master when detector missing.
 # created: 2026-12-10T00:10:00-08:00
@@ -210,7 +313,8 @@ ensure_comfy_qwen21_vae() {
 ensure_comfy_qwen21_vae
 
 # Image downloads often finish after this script; re-run once Comfy is up (best-effort)
-( sleep 180; flatten_loras; flatten_diffusion; ensure_qwen21_split_files ) >/tmp/flatten_loras.log 2>&1 &
+# updated: 2026-12-10T09:13:00-08:00 — also flatten TE/VAE + Edit/Heretic promote
+( sleep 180; flatten_loras; flatten_diffusion; flatten_text_encoders; flatten_vae; ensure_qwen21_split_files; ensure_qwen_edit_heretic ) >/tmp/flatten_loras.log 2>&1 &
 
 # FIRST: bring :8888 up so Connect leaves Initializing (before any exit 1 checks)
 # updated: 2026-12-06T11:45:00-08:00
