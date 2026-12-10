@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # created: 2026-12-06T09:45:00-08:00
-# updated: 2026-12-06T11:45:00-08:00 — Jupyter FIRST (Connect Ready), then checks/sidecar
+# updated: 2026-12-09T23:50:00-08:00 — Qwen-Image 2.1 split_files promote; skip flatten of qwen21
 # Pre-start for template uqfngtcno5: Jupyter (wamuStudio seq) → HF/main checks → pack :8675
 set -euo pipefail
 
@@ -80,6 +80,104 @@ export HF_HUB_CACHE="${HF_HUB_CACHE:-/mnt/hf-cache}"
 # Stale locks after stall-watchdog kills look like "stuck" forever
 find /workspace/ComfyUI/models /mnt/hf-cache -name '*.lock' -type f -delete 2>/dev/null || true
 echo "[boot] HF_HOME=$HF_HOME (stall timeout from env HF_DOWNLOAD_STALL_TIMEOUT)"
+
+# Flat loras only: promote nested HF drops (Kijai LoRAs/...) to models/loras/<basename>
+# updated: 2026-12-06T11:59:00-08:00
+flatten_loras() {
+  local root="/workspace/ComfyUI/models/loras"
+  [[ -d "$root" ]] || return 0
+  find "$root" -mindepth 2 -type f -name '*.safetensors' -print0 2>/dev/null \
+    | while IFS= read -r -d '' f; do
+        local b; b="$(basename "$f")"
+        if [[ ! -e "$root/$b" ]]; then
+          mv "$f" "$root/$b" && echo "[boot] flattened lora $b"
+        fi
+      done
+  rm -rf "$root/LoRAs" 2>/dev/null || true
+}
+flatten_loras
+# Flatten Kontext (and any nested diffusion) into models/diffusion_models/<basename>
+# updated: 2026-12-07T12:56:00-08:00
+# updated: 2026-12-09T23:50:00-08:00 — never flatten Qwen-Image 2.1 (workflows need split_files/)
+flatten_diffusion() {
+  local root="/workspace/ComfyUI/models/diffusion_models"
+  [[ -d "$root" ]] || return 0
+  find "$root" -mindepth 2 -type f -name '*.safetensors' -print0 2>/dev/null \
+    | while IFS= read -r -d '' f; do
+        local b; b="$(basename "$f")"
+        # keep Qwen 2.1 under split_files/ for UI widget paths
+        case "$b" in
+          qwen_image_2.1*) continue ;;
+        esac
+        if [[ ! -e "$root/$b" ]]; then
+          mv "$f" "$root/$b" && echo "[boot] flattened diffusion $b"
+        fi
+      done
+  # common HF nest for Comfy-Org/flux1-kontext-dev_ComfyUI
+  if [[ -f "$root/split_files/diffusion_models/flux1-dev-kontext_fp8_scaled.safetensors" && ! -e "$root/flux1-dev-kontext_fp8_scaled.safetensors" ]]; then
+    mv "$root/split_files/diffusion_models/flux1-dev-kontext_fp8_scaled.safetensors" "$root/flux1-dev-kontext_fp8_scaled.safetensors" \
+      && echo "[boot] flattened flux1-dev-kontext_fp8_scaled.safetensors"
+  fi
+}
+flatten_diffusion
+
+# Qwen-Image 2.1 → Comfy split_files/ paths (HF repo has no split_files/ prefix)
+# created: 2026-12-09T23:50:00-08:00
+ensure_qwen21_split_files() {
+  local dm="/workspace/ComfyUI/models/diffusion_models"
+  local te="/workspace/ComfyUI/models/text_encoders"
+  local vae="/workspace/ComfyUI/models/vae"
+  # also cover /ComfyUI before image move
+  [[ -d "$dm" ]] || dm="/ComfyUI/models/diffusion_models"
+  [[ -d "$te" ]] || te="/ComfyUI/models/text_encoders"
+  [[ -d "$vae" ]] || vae="/ComfyUI/models/vae"
+  mkdir -p "$dm/split_files/diffusion_models" "$te/split_files/text_encoders" "$vae/split_files/vae" \
+    /mnt/models/qwen-image-2.1/diffusion_models /mnt/models/qwen-image-2.1/text_encoders /mnt/models/qwen-image-2.1/vae
+
+  _promote() {
+    local dest="$1"; shift
+    local src
+    for src in "$@"; do
+      if [[ -f "$src" ]]; then
+        if [[ ! -e "$dest" ]]; then
+          cp -n "$src" "$dest" && echo "[boot] qwen21 placed $(basename "$dest")"
+        fi
+        return 0
+      fi
+    done
+    return 1
+  }
+
+  _promote "$dm/split_files/diffusion_models/qwen_image_2.1_int8_convrot.safetensors" \
+    "$dm/qwen_image_2.1_int8_convrot.safetensors" \
+    "$dm/diffusion_models/qwen_image_2.1_int8_convrot.safetensors" \
+    "/mnt/models/qwen-image-2.1/diffusion_models/qwen_image_2.1_int8_convrot.safetensors" || true
+
+  _promote "$te/split_files/text_encoders/qwen3vl_8b_int8_convrot.safetensors" \
+    "$te/qwen3vl_8b_int8_convrot.safetensors" \
+    "$te/text_encoders/qwen3vl_8b_int8_convrot.safetensors" \
+    "/mnt/models/qwen-image-2.1/text_encoders/qwen3vl_8b_int8_convrot.safetensors" || true
+
+  _promote "$vae/split_files/vae/qwen_image_2.1_vae_bf16.safetensors" \
+    "$vae/qwen_image_2.1_vae_bf16.safetensors" \
+    "$vae/vae/qwen_image_2.1_vae_bf16.safetensors" \
+    "/mnt/models/qwen-image-2.1/vae/qwen_image_2.1_vae_bf16.safetensors" || true
+
+  # durable copy onto /mnt when Comfy already has them
+  for pair in \
+    "$dm/split_files/diffusion_models/qwen_image_2.1_int8_convrot.safetensors:/mnt/models/qwen-image-2.1/diffusion_models/qwen_image_2.1_int8_convrot.safetensors" \
+    "$te/split_files/text_encoders/qwen3vl_8b_int8_convrot.safetensors:/mnt/models/qwen-image-2.1/text_encoders/qwen3vl_8b_int8_convrot.safetensors" \
+    "$vae/split_files/vae/qwen_image_2.1_vae_bf16.safetensors:/mnt/models/qwen-image-2.1/vae/qwen_image_2.1_vae_bf16.safetensors"; do
+    local s="${pair%%:*}" d="${pair##*:}"
+    if [[ -f "$s" && ! -e "$d" ]]; then
+      cp -n "$s" "$d" && echo "[boot] qwen21 → mnt $(basename "$d")"
+    fi
+  done
+}
+ensure_qwen21_split_files
+
+# Image downloads often finish after this script; re-run once Comfy is up (best-effort)
+( sleep 180; flatten_loras; flatten_diffusion; ensure_qwen21_split_files ) >/tmp/flatten_loras.log 2>&1 &
 
 # FIRST: bring :8888 up so Connect leaves Initializing (before any exit 1 checks)
 # updated: 2026-12-06T11:45:00-08:00
