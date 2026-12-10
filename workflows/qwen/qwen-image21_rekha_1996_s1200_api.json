@@ -1,0 +1,106 @@
+{
+  "_created": "2026-12-10T00:22:00-08:00",
+  "_updated": "2026-12-10T00:22:00-08:00",
+  "_note": "Same calm graph as s1000 — swap LoRA to final/s1200 for A/B. Prefer final filename; s1200 alias ok. Comfy≥0.48.",
+  "9": {
+    "inputs": {
+      "filename_prefix": "qwen21_rekha_s1200",
+      "images": ["65", 0]
+    },
+    "class_type": "SaveImage",
+    "_meta": { "title": "Save Image" }
+  },
+  "62": {
+    "inputs": {
+      "clip_name": "split_files/text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+      "type": "qwen_image",
+      "device": "default"
+    },
+    "class_type": "CLIPLoader",
+    "_meta": { "title": "Load CLIP (Qwen3-VL 8B · 2.1)" }
+  },
+  "63": {
+    "inputs": {
+      "vae_name": "split_files/vae/qwen_image_2.1_vae_bf16.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": { "title": "Load VAE (Qwen-Image 2.1)" }
+  },
+  "65": {
+    "inputs": {
+      "samples": ["70", 0],
+      "vae": ["63", 0]
+    },
+    "class_type": "VAEDecode",
+    "_meta": { "title": "VAE Decode" }
+  },
+  "66": {
+    "inputs": {
+      "unet_name": "split_files/diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+      "weight_dtype": "default"
+    },
+    "class_type": "UNETLoader",
+    "_meta": { "title": "Load Diffusion Model (Qwen-Image 2.1)" }
+  },
+  "67": {
+    "inputs": {
+      "text": "rekha_1996, mid-40s, partially facing camera, tall woman, long straight glamorous hair, fair skin, long legs, large natural breasts, wide hips, full heavy curvy mature buttocks, deep cleavage maroon sleeveless blouse, cream saree with rust-gold border, saree hem to calves, fully clothed, bare feet visible, hesitant lustful expression\n\nstanding a foot apart from a short below-average height south asian middle-aged dark-skinned man, grey hair, tanned skin, athletic build, head at her shoulder line, soft navy linen shirt, charcoal jeans, leather belt, fully clothed, leaning toward her, one hand near her buttocks\n\nboth face to face, her face toward camera, half-lidded hesitant lust clear in image\nbright lighting, full-body head-to-toe, both feet on floor, hotel room, warm lamp light, fixed camera, photorealistic, natural skin texture, single pair only, no bindi, no sindoor",
+      "clip": ["73", 1]
+    },
+    "class_type": "CLIPTextEncode",
+    "_meta": { "title": "CLIP Text Encode (Prompt · calm)" }
+  },
+  "68": {
+    "inputs": {
+      "width": 1024,
+      "height": 1024,
+      "batch_size": 1
+    },
+    "class_type": "EmptySD3LatentImage",
+    "_meta": { "title": "EmptySD3LatentImage" }
+  },
+  "69": {
+    "inputs": {
+      "shift": 3,
+      "sampling": "flow",
+      "model": ["73", 0]
+    },
+    "class_type": "ModelSamplingAuraFlow",
+    "_meta": { "title": "ModelSamplingAuraFlow" }
+  },
+  "70": {
+    "inputs": {
+      "seed": 4821,
+      "steps": 16,
+      "cfg": 3.5,
+      "sampler_name": "res_multistep",
+      "scheduler": "simple",
+      "denoise": 1,
+      "model": ["69", 0],
+      "positive": ["67", 0],
+      "negative": ["71", 0],
+      "latent_image": ["68", 0]
+    },
+    "class_type": "KSampler",
+    "_meta": { "title": "KSampler" }
+  },
+  "71": {
+    "inputs": {
+      "text": "plastic skin, bindi, sindoor, same height, fused bodies, extra people, deformed hands, blurry face, blouse with sleeves, nude, lingerie, briefs only, low quality, bad anatomy, extra digits",
+      "clip": ["73", 1]
+    },
+    "class_type": "CLIPTextEncode",
+    "_meta": { "title": "CLIP Text Encode (Negative)" }
+  },
+  "73": {
+    "inputs": {
+      "lora_name": "06_qwen-image-21_rekha_1996_v2_fluxparity_final.safetensors",
+      "strength_model": 1,
+      "strength_clip": 0,
+      "model": ["66", 0],
+      "clip": ["62", 0]
+    },
+    "class_type": "LoraLoader",
+    "_meta": { "title": "Load LoRA (final/s1200 · model only)" }
+  }
+}

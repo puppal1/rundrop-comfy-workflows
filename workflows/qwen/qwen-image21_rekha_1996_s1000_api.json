@@ -1,7 +1,7 @@
 {
   "_created": "2026-12-09T23:42:00-08:00",
-  "_updated": "2026-12-09T23:42:00-08:00",
-  "_note": "Qwen-Image 2.1 T2I + Ostris s1000 LoRA. NOT 2512. Models: Comfy-Org/Qwen-Image-2.1. strength_clip=0 (UNet-only train).",
+  "_updated": "2026-12-10T00:22:00-08:00",
+  "_note": "Qwen-Image 2.1 T2I + Ostris s1000. Calm prompt (no intensifiers). steps=16 for speed. strength_clip=0. Comfy≥0.48.",
   "9": {
     "inputs": {
       "filename_prefix": "qwen21_rekha_s1000",
@@ -44,11 +44,11 @@
   },
   "67": {
     "inputs": {
-      "text": "rekha_1996, mid-50s, mature face, mature look, very fair skin, clear face, waist-up, soft studio light, no bindi, no sindoor",
+      "text": "rekha_1996, mid-40s, partially facing camera, tall woman, long straight glamorous hair, fair skin, long legs, large natural breasts, wide hips, full heavy curvy mature buttocks, deep cleavage maroon sleeveless blouse, cream saree with rust-gold border, saree hem to calves, fully clothed, bare feet visible, hesitant lustful expression\n\nstanding a foot apart from a short below-average height south asian middle-aged dark-skinned man, grey hair, tanned skin, athletic build, head at her shoulder line, soft navy linen shirt, charcoal jeans, leather belt, fully clothed, leaning toward her, one hand near her buttocks\n\nboth face to face, her face toward camera, half-lidded hesitant lust clear in image\nbright lighting, full-body head-to-toe, both feet on floor, hotel room, warm lamp light, fixed camera, photorealistic, natural skin texture, single pair only, no bindi, no sindoor",
       "clip": ["73", 1]
     },
     "class_type": "CLIPTextEncode",
-    "_meta": { "title": "CLIP Text Encode (Prompt)" }
+    "_meta": { "title": "CLIP Text Encode (Prompt · calm)" }
   },
   "68": {
     "inputs": {
@@ -71,8 +71,8 @@
   "70": {
     "inputs": {
       "seed": 4821,
-      "steps": 28,
-      "cfg": 4,
+      "steps": 16,
+      "cfg": 3.5,
       "sampler_name": "res_multistep",
       "scheduler": "simple",
       "denoise": 1,
@@ -86,7 +86,7 @@
   },
   "71": {
     "inputs": {
-      "text": "bindi, sindoor, low quality, bad anatomy, extra digits, missing digits, extra limbs, missing limbs",
+      "text": "plastic skin, bindi, sindoor, same height, fused bodies, extra people, deformed hands, blurry face, blouse with sleeves, nude, lingerie, briefs only, low quality, bad anatomy, extra digits",
       "clip": ["73", 1]
     },
     "class_type": "CLIPTextEncode",
