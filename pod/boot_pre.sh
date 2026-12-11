@@ -3,6 +3,7 @@
 # updated: 2026-12-10T00:10:00-08:00 — ensure ComfyUI has Qwen Image 2.1 VAE detect (≥0.48)
 # updated: 2026-12-10T09:13:00-08:00 — Edit-2511 + Heretic TE promote/flatten
 # updated: 2026-12-10T11:30:00-08:00 — HF cache falls back to /workspace when /mnt not mounted
+# updated: 2026-12-10T21:12:00-08:00 — INSTALL_QWEN_SPEED → KJNodes + sage + T8 BlockCache
 # Pre-start for template uqfngtcno5: Jupyter (wamuStudio seq) → HF/main checks → pack :8675
 set -euo pipefail
 
@@ -340,9 +341,28 @@ ensure_comfy_qwen21_vae() {
 }
 ensure_comfy_qwen21_vae
 
+# Qwen T2I speed stack: latch KJNodes + sageattention + T8 onto live Comfy root/python
+# created: 2026-12-10T21:12:00-08:00
+# Env: INSTALL_QWEN_SPEED=0 to skip · SAGE_ATTN_WHEEL=https://…whl if pip fails
+ensure_qwen_speed_nodes() {
+  local script="/tmp/install_qwen_speed_nodes.sh"
+  if [[ "${INSTALL_QWEN_SPEED:-1}" == "0" ]]; then
+    echo "[boot] INSTALL_QWEN_SPEED=0 — skip speed nodes"
+    return 0
+  fi
+  if ! curl -fsSL "${RAW_BASE}/pod/install_qwen_speed_nodes.sh" -o "$script"; then
+    echo "[boot] WARN: could not fetch install_qwen_speed_nodes.sh from pack" >&2
+    return 0
+  fi
+  chmod +x "$script"
+  bash "$script" || echo "[boot] WARN: install_qwen_speed_nodes failed (see log)" >&2
+}
+ensure_qwen_speed_nodes
+
 # Image downloads often finish after this script; re-run once Comfy is up (best-effort)
 # updated: 2026-12-10T09:13:00-08:00 — also flatten TE/VAE + Edit/Heretic promote
-( sleep 180; flatten_loras; flatten_diffusion; flatten_text_encoders; flatten_vae; ensure_qwen21_split_files; ensure_qwen_edit_heretic ) >/tmp/flatten_loras.log 2>&1 &
+# updated: 2026-12-10T21:12:00-08:00 — retry speed-node install after Comfy tree settles
+( sleep 180; flatten_loras; flatten_diffusion; flatten_text_encoders; flatten_vae; ensure_qwen21_split_files; ensure_qwen_edit_heretic; ensure_qwen_speed_nodes ) >/tmp/flatten_loras.log 2>&1 &
 
 # FIRST: bring :8888 up so Connect leaves Initializing (before any exit 1 checks)
 # updated: 2026-12-06T11:45:00-08:00
