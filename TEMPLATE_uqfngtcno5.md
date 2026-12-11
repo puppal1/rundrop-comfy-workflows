@@ -1,7 +1,8 @@
-# Template `uqfngtcno5` — rundrop WAN2.2 SVI + Qwen 2.1 (no Flux)
+# Template `uqfngtcno5` — rundrop WAN2.2 SVI + Qwen 2.1 (no Flux / no Krea)
 <!-- updated: 2026-12-10T16:45:00-08:00 — disk 150 GB -->
 <!-- created: 2026-12-06T10:56:00-08:00 -->
 <!-- updated: 2026-12-10T14:35:00-08:00 — Qwen first; Flux disabled -->
+<!-- updated: 2026-12-10T22:18:00-08:00 — no Krea / no Flux VAEs (ae.safetensors); disk 250 -->
 
 Plain wrapper on third-party image. **No volume disk / no mounts.** Creds → `exec /start.sh` only.
 
@@ -10,7 +11,7 @@ Plain wrapper on third-party image. **No volume disk / no mounts.** Creds → `e
 | Id | `uqfngtcno5` |
 | Name | `rundrop WAN2.2 SVI + Qwen 2.1 (no Flux)` |
 | Image | `ls250824/run-comfyui-wan2:19092026` |
-| Container disk | **150 GB** — enough; do not bump higher <!-- 2026-12-10T16:45:00-08:00 --> |
+| Container disk | **250 GB** — Qwen + Wan stack; do not pull Flux/Krea <!-- 2026-12-10T22:18:00-08:00 --> |
 | Mounts | **none** — do not attach global at `/workspace` |
 | Replaces | `50qjva6kfr` (deleted 2026-12-06T10:56) |
 
@@ -25,8 +26,9 @@ Plain wrapper on third-party image. **No volume disk / no mounts.** Creds → `e
 **Hard rule:** never `mkdir /workspace/ComfyUI` before `/start.sh`.  
 **Hard rule:** after any MCP `update-template` (**args or env**), re-check Edit Template → Storage path is **`/mnt`** — console flips to `/workspace`. Prefer not PATCHing unless needed; when env PATCHing, **resend the full env map**. <!-- 2026-12-10T14:35:00-08:00 -->
 
-## Download order (Qwen first · Flux off)
+## Download order (Qwen first · Flux/Krea off)
 <!-- created: 2026-12-10T14:35:00-08:00 -->
+<!-- updated: 2026-12-10T22:18:00-08:00 — ban Krea + Flux VAEs (ae.safetensors) -->
 
 Hearmeman pulls `HF_MODEL_*N` ascending. Current map:
 
@@ -35,7 +37,10 @@ Hearmeman pulls `HF_MODEL_*N` ascending. Current map:
 | 1 | DiT/TE/VAE **1** | **Qwen-Image 2.1** DiT + **Heretic** TE + 2.1 VAE |
 | 2 | TE **2** · DiT/TE/VAE **2** | Stock Qwen TE · **Edit-2511** DiT + Edit TE + classic VAE |
 | 3 | DiT **3–4** · TE **4** · VAE **3** | Wan 2.2 high/low + UMT5 + Wan VAE |
-| — | — | **Flux / Kontext / Flux LoRAs / Flux Civitai — removed** |
+| — | — | **Flux / Kontext / Krea / `ae.safetensors` / Flux LoRAs / Flux Civitai — removed** |
+
+**VAEs kept:** `qwen_image_2.1_vae_bf16`, `qwen_image_vae` (Edit), `Wan2_1_VAE_fp32` only.  
+**VAEs banned:** `ae.safetensors`, any Flux AE, any Krea VAE/DiT.
 
 | Env (keep) | Value |
 |---|---|
@@ -43,14 +48,19 @@ Hearmeman pulls `HF_MODEL_*N` ascending. Current map:
 | `HF_MODEL_TEXT_ENCODERS1` | Heretic W4A8 / `qwen3vl_8b_w4a8_heretic.safetensors` |
 | `HF_MODEL_TEXT_ENCODERS2` | stock `qwen3vl_8b_int8_convrot` |
 | `HF_MODEL_VAE1` | `qwen_image_2.1_vae_bf16` |
+| `HF_MODEL_VAE2` | classic `qwen_image_vae` (Edit) |
+| `HF_MODEL_VAE3` | `Wan2_1_VAE_fp32` |
 | `HF_MODEL_DIFFUSION_MODELS2` | Edit-2511 int8_convrot |
 | `HF_MODEL_DIFFUSION_MODELS3/4` | Wan 2.2 high/low lightx |
 | `HF_MODEL_LORA1–9` | Wan/SVI/LightX/DR34 only (**no** Flux LORA10) |
 | `CIVITAI_MODEL_LORA_URL1/2` | Wan Ultimate high/low only (**no** Flux NSFW URLs) |
+| `download_krea2` | **`false`** — never enable on this template <!-- 2026-12-10T22:18:00-08:00 --> |
+| `download_flux` / `DOWNLOAD_FLUX` | **unset / false** — never enable <!-- 2026-12-10T22:18:00-08:00 --> |
 | `HF_TOKEN` | `{{ RUNPOD_SECRET_HF_TOKEN }}` |
 | `CIVITAI_TOKEN` | `{{ RUNPOD_SECRET_CIVITAI_TOKEN }}` |
 
-`boot_pre.sh` still promotes Qwen 2.1 + Edit/Heretic paths and upgrades Comfy ≥ **0.48** for 2.1 VAE detect.
+**Do not** add `HF_MODEL_VAE4+` for Flux `ae.safetensors` or Krea.  
+`boot_pre.sh` promotes Qwen 2.1 + Edit/Heretic, upgrades Comfy ≥ **0.48** for 2.1 VAE detect, and **deletes** leftover Flux/Krea/`ae.safetensors` artifacts. `sidecar.py` health fails if those files reappear.
 
 ## Workflows
 <!-- created: 2026-12-06T10:56:00-08:00 -->

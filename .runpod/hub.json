@@ -1,14 +1,14 @@
 {
   "_created": "2026-12-06T09:35:00-08:00",
-  "_updated": "2026-12-06T10:25:00-08:00",
-  "title": "WAN22 SVI + Flux Dev (Comfy)",
-  "description": "Wan 2.2 I2V SVI + Flux.1 Dev on ComfyUI (ls250824 image). Prompt-blank workflows auto-pulled. Prefer Pod deploy (200GB). Hub smoke is ping-only; real UI is Comfy :8188.",
+  "_updated": "2026-12-10T22:18:00-08:00",
+  "title": "WAN22 SVI + Qwen 2.1 (Comfy)",
+  "description": "Wan 2.2 I2V SVI + Qwen-Image 2.1 on ComfyUI (ls250824 image). No Flux/Krea/ae.safetensors. Prefer Pod deploy (250GB). Hub smoke is ping-only; real UI is Comfy :8188.",
   "type": "serverless",
   "category": "video",
   "config": {
     "runsOn": "GPU",
     "endpointType": "LB",
-    "containerDiskInGb": 200,
+    "containerDiskInGb": 250,
     "gpuCount": 1,
     "gpuIds": "ADA_48_PRO,ADA_24,AMPERE_80,ADA_80_PRO",
     "allowedCudaVersions": ["12.4", "12.8", "13.0", "13.2"],
@@ -67,7 +67,7 @@
         "input": {
           "name": "Hugging Face token",
           "type": "string",
-          "description": "Needed for Flux.1 Dev gated files. Prefer Runpod secret HF_TOKEN.",
+          "description": "Needed for gated Qwen/Wan HF pulls. Prefer Runpod secret HF_TOKEN. Flux/Krea off.",
           "default": "",
           "advanced": true
         }

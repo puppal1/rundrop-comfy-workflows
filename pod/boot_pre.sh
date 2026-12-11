@@ -5,6 +5,7 @@
 # updated: 2026-12-10T11:30:00-08:00 — HF cache falls back to /workspace when /mnt not mounted
 # updated: 2026-12-10T21:12:00-08:00 — INSTALL_QWEN_SPEED → KJNodes + sage + T8 BlockCache
 # updated: 2026-12-10T22:14:00-08:00 — never mkdir /workspace/ComfyUI before image move (main.py wipe)
+# updated: 2026-12-10T22:18:00-08:00 — drop Flux/Krea/ae.safetensors paths; Qwen+Wan only
 # Pre-start for template uqfngtcno5: Jupyter (wamuStudio seq) → HF/main checks → pack :8675
 set -euo pipefail
 
@@ -165,13 +166,44 @@ flatten_diffusion() {
           mv "$f" "$root/$b" && echo "[boot] flattened diffusion $b"
         fi
       done
-  # common HF nest for Comfy-Org/flux1-kontext-dev_ComfyUI
-  if [[ -f "$root/split_files/diffusion_models/flux1-dev-kontext_fp8_scaled.safetensors" && ! -e "$root/flux1-dev-kontext_fp8_scaled.safetensors" ]]; then
-    mv "$root/split_files/diffusion_models/flux1-dev-kontext_fp8_scaled.safetensors" "$root/flux1-dev-kontext_fp8_scaled.safetensors" \
-      && echo "[boot] flattened flux1-dev-kontext_fp8_scaled.safetensors"
-  fi
+  # updated: 2026-12-10T22:18:00-08:00 — Flux/Kontext flatten removed (template is Qwen+Wan only)
 }
 flatten_diffusion
+
+# created: 2026-12-10T22:18:00-08:00
+# Refuse Flux/Krea VAEs and leftover Flux DiTs on this template — free disk, avoid wrong VAE picks.
+skip_flux_krea_artifacts() {
+  local models root
+  models="$(resolve_models_root)" || return 0
+  local f
+  for f in \
+    "$models/vae/ae.safetensors" \
+    "$models/vae/ae.sft" \
+    "$models/vae/flux_ae.safetensors" \
+    "$models/vae/FLUX1_ae.safetensors" \
+    "$models/diffusion_models/flux1-dev-fp8.safetensors" \
+    "$models/diffusion_models/flux1-dev-kontext_fp8_scaled.safetensors" \
+    "$models/diffusion_models/flux1-krea-dev.safetensors" \
+    "$models/diffusion_models/flux1-krea-dev_fp8_scaled.safetensors"
+  do
+    if [[ -e "$f" ]]; then
+      rm -f "$f" && echo "[boot] removed Flux/Krea artifact $(basename "$f")"
+    fi
+  done
+  # nested HF drops
+  find "$models" -type f \( \
+      -iname 'ae.safetensors' -o -iname 'ae.sft' -o \
+      -iname '*flux*ae*.safetensors' -o -iname '*krea*.safetensors' \
+    \) ! -path '*/loras/*' -print0 2>/dev/null \
+    | while IFS= read -r -d '' f; do
+        # keep Qwen / Wan VAEs
+        case "$(basename "$f")" in
+          qwen_image*.safetensors|Wan2_1_VAE*.safetensors|wan_*.safetensors) continue ;;
+        esac
+        rm -f "$f" && echo "[boot] removed Flux/Krea leftover $(basename "$f")"
+      done
+}
+skip_flux_krea_artifacts
 
 # Qwen-Image 2.1 → Comfy split_files/ paths (HF repo has no split_files/ prefix)
 # created: 2026-12-09T23:50:00-08:00
@@ -401,20 +433,23 @@ ensure_qwen_speed_nodes
 # Image downloads often finish after this script; re-run once Comfy is up (best-effort)
 # updated: 2026-12-10T09:13:00-08:00 — also flatten TE/VAE + Edit/Heretic promote
 # updated: 2026-12-10T21:12:00-08:00 — retry speed-node install after Comfy tree settles
-( sleep 180; flatten_loras; flatten_diffusion; flatten_text_encoders; flatten_vae; ensure_qwen21_split_files; ensure_qwen_edit_heretic; ensure_qwen_speed_nodes ) >/tmp/flatten_loras.log 2>&1 &
+# updated: 2026-12-10T22:18:00-08:00 — also skip Flux/Krea artifacts after HF settles
+( sleep 180; flatten_loras; flatten_diffusion; flatten_text_encoders; flatten_vae; ensure_qwen21_split_files; ensure_qwen_edit_heretic; ensure_qwen_speed_nodes; skip_flux_krea_artifacts ) >/tmp/flatten_loras.log 2>&1 &
 
 # FIRST: bring :8888 up so Connect leaves Initializing (before any exit 1 checks)
 # updated: 2026-12-06T11:45:00-08:00
 start_jupyter || true
 
-# Fail loud if Flux gated pull will need HF and token missing
+# HF token for gated Qwen/Wan/HF pulls (not Flux — Flux/Krea off on this template)
 # updated: 2026-12-06T09:45:00-08:00
+# updated: 2026-12-10T22:18:00-08:00 — reword; Flux.1 Dev no longer on template
 if [[ -z "${HF_TOKEN:-}" ]]; then
-  echo "[boot] ERROR: HF_TOKEN is empty. Flux.1 Dev needs a Hugging Face token." >&2
+  echo "[boot] ERROR: HF_TOKEN is empty. Gated HF pulls (Qwen/Wan packs) need a Hugging Face token." >&2
   echo "[boot] Fix: set Runpod secret HF_TOKEN on the template/pod, then restart." >&2
   exit 1
 fi
 echo "[boot] HF_TOKEN present (value not printed)"
+echo "[boot] Flux/Krea/ae.safetensors disabled on this template (Qwen + Wan VAEs only)"
 
 # Hard fail if ComfyUI tree is gone (volume at /workspace OR pre-start mkdir /workspace/ComfyUI)
 # updated: 2026-12-06T11:25:00-08:00
@@ -424,8 +459,8 @@ if [[ ! -f /ComfyUI/main.py ]] && [[ ! -f /workspace/ComfyUI/main.py ]]; then
   exit 1
 fi
 
-mkdir -p /tmp/svi-flux-pack
-if ! curl -fsSL "${RAW_BASE}/pod/sidecar.py" -o /tmp/svi-flux-pack/sidecar.py; then
+mkdir -p /tmp/svi-qwen-wan-pack
+if ! curl -fsSL "${RAW_BASE}/pod/sidecar.py" -o /tmp/svi-qwen-wan-pack/sidecar.py; then
   echo "[boot] WARN: could not download pack sidecar — continuing without :8675"
   exit 0
 fi
@@ -433,6 +468,6 @@ fi
 if port_up 8675; then
   echo "[boot] pack panel already on :8675"
 else
-  nohup python3 /tmp/svi-flux-pack/sidecar.py >/tmp/svi-flux-pack/sidecar.log 2>&1 &
-  echo "[boot] pack panel :8675 pid=$! log=/tmp/svi-flux-pack/sidecar.log"
+  nohup python3 /tmp/svi-qwen-wan-pack/sidecar.py >/tmp/svi-qwen-wan-pack/sidecar.log 2>&1 &
+  echo "[boot] pack panel :8675 pid=$! log=/tmp/svi-qwen-wan-pack/sidecar.log"
 fi

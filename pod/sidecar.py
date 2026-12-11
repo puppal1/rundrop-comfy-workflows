@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # created: 2026-12-06T09:45:00-08:00
 # updated: 2026-12-06T09:56:00-08:00 — labeled Connect services table
+# updated: 2026-12-10T22:18:00-08:00 — Qwen+Wan checks only; drop Flux/ae.safetensors/Krea
 """Thin pack panel on :8675 — healthz + connect cheat-sheet (stdlib only)."""
 from __future__ import annotations
 
@@ -18,13 +19,25 @@ COMFY_PASS = os.environ.get("COMFYUI_PASSWORD", "wamu")
 JUPYTER = os.environ.get("JUPYTER_PASSWORD", "wamu")
 CODE_PW = os.environ.get("PASSWORD", "wamu")
 
-# updated: 2026-12-06T09:45:00-08:00 — model paths relative to Comfy root
+# updated: 2026-12-10T22:18:00-08:00 — Qwen 2.1 + Wan only (no Flux/Krea/ae.safetensors)
 MODEL_CHECKS = [
+    "models/diffusion_models/split_files/diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+    "models/diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+    "models/vae/split_files/vae/qwen_image_2.1_vae_bf16.safetensors",
+    "models/vae/qwen_image_2.1_vae_bf16.safetensors",
     "models/diffusion_models/wan2.2_i2v_A14b_high_noise_lightx2v.safetensors",
     "models/diffusion_models/wan2.2_i2v_A14b_low_noise_lightx2v.safetensors",
-    "models/diffusion_models/flux1-dev-fp8.safetensors",
     "models/vae/Wan2_1_VAE_fp32.safetensors",
+]
+
+# Any of these means Flux/Krea leaked onto disk — health flags them, does not require them.
+# created: 2026-12-10T22:18:00-08:00
+FORBIDDEN_CHECKS = [
     "models/vae/ae.safetensors",
+    "models/diffusion_models/flux1-dev-fp8.safetensors",
+    "models/diffusion_models/flux1-dev-kontext_fp8_scaled.safetensors",
+    "models/diffusion_models/flux1-krea-dev.safetensors",
+    "models/diffusion_models/flux1-krea-dev_fp8_scaled.safetensors",
 ]
 
 
@@ -45,28 +58,61 @@ def check_comfy_http() -> dict:
         return {"ok": False, "error": str(e)[:200]}
 
 
+def _first_hit(rel: str, roots: list[Path]) -> str | None:
+    for root in roots:
+        cand = root / rel
+        if cand.is_file():
+            return str(cand)
+    return None
+
+
 def check_models() -> dict:
-    found = {}
-    missing = []
+    # updated: 2026-12-10T22:18:00-08:00 — Qwen DiT/VAE OR Wan pair is enough for ok
     roots = comfy_roots()
+    found = {}
     for rel in MODEL_CHECKS:
-        hit = None
-        for root in roots:
-            cand = root / rel
-            if cand.is_file():
-                hit = str(cand)
-                break
-        found[rel] = hit
-        if not hit:
-            missing.append(rel)
-    return {"ok": len(missing) == 0, "found": found, "missing": missing}
+        found[rel] = _first_hit(rel, roots)
+
+    qwen_dit = bool(
+        found.get("models/diffusion_models/split_files/diffusion_models/qwen_image_2.1_int8_convrot.safetensors")
+        or found.get("models/diffusion_models/qwen_image_2.1_int8_convrot.safetensors")
+    )
+    qwen_vae = bool(
+        found.get("models/vae/split_files/vae/qwen_image_2.1_vae_bf16.safetensors")
+        or found.get("models/vae/qwen_image_2.1_vae_bf16.safetensors")
+    )
+    wan_ok = bool(
+        found.get("models/diffusion_models/wan2.2_i2v_A14b_high_noise_lightx2v.safetensors")
+        and found.get("models/diffusion_models/wan2.2_i2v_A14b_low_noise_lightx2v.safetensors")
+        and found.get("models/vae/Wan2_1_VAE_fp32.safetensors")
+    )
+
+    forbidden = {}
+    forbidden_hit = []
+    for rel in FORBIDDEN_CHECKS:
+        hit = _first_hit(rel, roots)
+        forbidden[rel] = hit
+        if hit:
+            forbidden_hit.append(rel)
+
+    core_ok = (qwen_dit and qwen_vae) or wan_ok
+    return {
+        "ok": core_ok and not forbidden_hit,
+        "qwen_ok": qwen_dit and qwen_vae,
+        "wan_ok": wan_ok,
+        "found": found,
+        "forbidden": forbidden,
+        "forbidden_present": forbidden_hit,
+        "missing_note": "ok if Qwen DiT+VAE or full Wan high/low+VAE; Flux/Krea/ae must be absent",
+    }
 
 
 def connect_payload() -> dict:
     # updated: 2026-12-06T09:56:00-08:00
+    # updated: 2026-12-10T22:18:00-08:00 — product rename; template uqfngtcno5
     base = f"https://{POD_ID}-{{port}}.proxy.runpod.net"
     return {
-        "product": "wan22-svi-flux-pack",
+        "product": "wan22-svi-qwen-pack",
         "pod_id": POD_ID,
         "note": "Runpod Connect may show unlabeled HTTP Service — use services[].label",
         "services": [
@@ -117,14 +163,14 @@ def connect_payload() -> dict:
             "CONNECT.md",
             "DURATION.md",
             "LORA_NOTES.md",
-            "FLUX_TO_WAN.md",
             "THIRD_PARTY.md",
+            "TEMPLATE_uqfngtcno5.md",
         ],
     }
 
 
 HTML = """<!doctype html>
-<html><head><meta charset=utf-8><title>SVI+Flux pack</title>
+<html><head><meta charset=utf-8><title>SVI+Qwen pack</title>
 <style>
 body{font-family:ui-sans-serif,system-ui,sans-serif;max-width:52rem;margin:2rem auto;padding:0 1rem;line-height:1.45}
 code,pre{background:#f4f4f5;padding:.1rem .35rem;border-radius:4px}
@@ -133,8 +179,8 @@ table{border-collapse:collapse;width:100%;margin:.75rem 0}
 td,th{border:1px solid #ddd;padding:.4rem .6rem;text-align:left}
 .muted{color:#666;font-size:.9rem}
 </style></head><body>
-<h1>WAN22 SVI + Flux pack</h1>
-<p>Operator panel for template <code>50qjva6kfr</code>. Pod id stays private to who spun it.</p>
+<h1>WAN22 SVI + Qwen pack</h1>
+<p>Operator panel for template <code>uqfngtcno5</code> (no Flux / no Krea / no <code>ae.safetensors</code>). Pod id stays private to who spun it.</p>
 <p class="muted">Console often shows unlabeled <b>HTTP Service</b> — real names below.</p>
 <h2>Connect</h2>
 <table>
@@ -186,7 +232,7 @@ class Handler(BaseHTTPRequestHandler):
             models = check_models()
             payload = {
                 "ok": bool(comfy.get("ok")) and bool(models.get("ok")),
-                "product": "wan22-svi-flux-pack",
+                "product": "wan22-svi-qwen-pack",
                 "comfy": comfy,
                 "models": models,
             }
@@ -197,6 +243,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main() -> None:
     # updated: 2026-12-06T09:45:00-08:00
+    # updated: 2026-12-10T22:18:00-08:00
     server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
     print(f"[pack-panel] listening :{PORT} healthz=/healthz", flush=True)
     server.serve_forever()

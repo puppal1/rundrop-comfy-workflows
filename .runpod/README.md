@@ -1,8 +1,9 @@
-# WAN22 SVI + Flux on Runpod Hub
+# WAN22 SVI + Qwen on Runpod Hub
 <!-- created: 2026-12-06T09:35:00-08:00 -->
 <!-- updated: 2026-12-06T11:30:00-08:00 — template id uqfngtcno5 -->
+<!-- updated: 2026-12-10T22:18:00-08:00 — no Flux/Krea/ae.safetensors -->
 
-Prompt-blank **Wan 2.2 SVI** + **Flux.1 Dev** ComfyUI stack for template **`uqfngtcno5`**.
+Prompt-blank **Wan 2.2 SVI** + **Qwen-Image 2.1** ComfyUI stack for template **`uqfngtcno5`** (no Flux / no Krea / no `ae.safetensors`).
 
 | Mode | What you get |
 |---|---|
