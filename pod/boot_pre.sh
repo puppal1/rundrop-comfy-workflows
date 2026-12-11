@@ -4,6 +4,7 @@
 # updated: 2026-12-10T09:13:00-08:00 — Edit-2511 + Heretic TE promote/flatten
 # updated: 2026-12-10T11:30:00-08:00 — HF cache falls back to /workspace when /mnt not mounted
 # updated: 2026-12-10T21:12:00-08:00 — INSTALL_QWEN_SPEED → KJNodes + sage + T8 BlockCache
+# updated: 2026-12-10T22:14:00-08:00 — never mkdir /workspace/ComfyUI before image move (main.py wipe)
 # Pre-start for template uqfngtcno5: Jupyter (wamuStudio seq) → HF/main checks → pack :8675
 set -euo pipefail
 
@@ -101,10 +102,38 @@ export HF_HUB_CACHE="${HF_HUB_CACHE:-$HF_HOME}"
 find /workspace/ComfyUI/models "$HF_HOME" -name '*.lock' -type f -delete 2>/dev/null || true
 echo "[boot] HF_HOME=$HF_HOME (stall timeout from env HF_DOWNLOAD_STALL_TIMEOUT)"
 
+# created: 2026-12-10T22:14:00-08:00
+# comfyui-on-workspace.sh: if /workspace/ComfyUI exists it skips the move and rm -rf /ComfyUI.
+# Any pre-start mkdir under /workspace/ComfyUI poisons a fresh pod and deletes the image tree.
+if [[ -d /workspace/ComfyUI && ! -f /workspace/ComfyUI/main.py ]]; then
+  if [[ -f /ComfyUI/main.py && ! -L /ComfyUI ]]; then
+    echo "[boot] poison /workspace/ComfyUI (no main.py) — removing so image move can run"
+    rm -rf /workspace/ComfyUI
+  else
+    echo "[boot] WARN: /workspace/ComfyUI incomplete and image /ComfyUI unavailable — Comfy will not start until restored" >&2
+  fi
+fi
+
+# created: 2026-12-10T22:14:00-08:00 — only touch models under a tree that already has main.py
+resolve_models_root() {
+  if [[ -f /workspace/ComfyUI/main.py ]]; then
+    echo /workspace/ComfyUI/models
+    return 0
+  fi
+  if [[ -f /ComfyUI/main.py ]]; then
+    echo /ComfyUI/models
+    return 0
+  fi
+  return 1
+}
+
 # Flat loras only: promote nested HF drops (Kijai LoRAs/...) to models/loras/<basename>
 # updated: 2026-12-06T11:59:00-08:00
+# updated: 2026-12-10T22:14:00-08:00 — resolve via main.py; never mkdir workspace ComfyUI
 flatten_loras() {
-  local root="/workspace/ComfyUI/models/loras"
+  local models root
+  models="$(resolve_models_root)" || return 0
+  root="$models/loras"
   [[ -d "$root" ]] || return 0
   find "$root" -mindepth 2 -type f -name '*.safetensors' -print0 2>/dev/null \
     | while IFS= read -r -d '' f; do
@@ -119,8 +148,11 @@ flatten_loras
 # Flatten Kontext (and any nested diffusion) into models/diffusion_models/<basename>
 # updated: 2026-12-07T12:56:00-08:00
 # updated: 2026-12-09T23:50:00-08:00 — never flatten Qwen-Image 2.1 (workflows need split_files/)
+# updated: 2026-12-10T22:14:00-08:00 — resolve via main.py; never mkdir workspace ComfyUI
 flatten_diffusion() {
-  local root="/workspace/ComfyUI/models/diffusion_models"
+  local models root
+  models="$(resolve_models_root)" || return 0
+  root="$models/diffusion_models"
   [[ -d "$root" ]] || return 0
   find "$root" -mindepth 2 -type f -name '*.safetensors' -print0 2>/dev/null \
     | while IFS= read -r -d '' f; do
@@ -143,17 +175,18 @@ flatten_diffusion
 
 # Qwen-Image 2.1 → Comfy split_files/ paths (HF repo has no split_files/ prefix)
 # created: 2026-12-09T23:50:00-08:00
+# updated: 2026-12-10T22:14:00-08:00 — never mkdir /workspace/ComfyUI before image move
 ensure_qwen21_split_files() {
-  local dm="/workspace/ComfyUI/models/diffusion_models"
-  local te="/workspace/ComfyUI/models/text_encoders"
-  local vae="/workspace/ComfyUI/models/vae"
-  # also cover /ComfyUI before image move
-  [[ -d "$dm" ]] || dm="/ComfyUI/models/diffusion_models"
-  [[ -d "$te" ]] || te="/ComfyUI/models/text_encoders"
-  [[ -d "$vae" ]] || vae="/ComfyUI/models/vae"
+  local models dm te vae
+  models="$(resolve_models_root)" || {
+    echo "[boot] skip qwen21 split_files — Comfy main.py not present yet"
+    return 0
+  }
+  dm="$models/diffusion_models"
+  te="$models/text_encoders"
+  vae="$models/vae"
   mkdir -p "$dm/split_files/diffusion_models" "$te/split_files/text_encoders" "$vae/split_files/vae" \
     /mnt/models/qwen-image-2.1/diffusion_models /mnt/models/qwen-image-2.1/text_encoders /mnt/models/qwen-image-2.1/vae
-
   _promote() {
     local dest="$1"; shift
     local src
@@ -198,9 +231,11 @@ ensure_qwen21_split_files
 
 # Flat promote nested TE/VAE drops (Edit 2.5-VL TE, Heretic, classic qwen_image_vae)
 # created: 2026-12-10T09:13:00-08:00
+# updated: 2026-12-10T22:14:00-08:00 — resolve via main.py; never mkdir workspace ComfyUI
 flatten_text_encoders() {
-  local root="/workspace/ComfyUI/models/text_encoders"
-  [[ -d "$root" ]] || root="/ComfyUI/models/text_encoders"
+  local models root
+  models="$(resolve_models_root)" || return 0
+  root="$models/text_encoders"
   [[ -d "$root" ]] || return 0
   find "$root" -mindepth 2 -type f \( -name '*.safetensors' -o -name '*.gguf' \) -print0 2>/dev/null \
     | while IFS= read -r -d '' f; do
@@ -216,9 +251,11 @@ flatten_text_encoders() {
 }
 flatten_text_encoders
 
+# updated: 2026-12-10T22:14:00-08:00 — resolve via main.py; never mkdir workspace ComfyUI
 flatten_vae() {
-  local root="/workspace/ComfyUI/models/vae"
-  [[ -d "$root" ]] || root="/ComfyUI/models/vae"
+  local models root
+  models="$(resolve_models_root)" || return 0
+  root="$models/vae"
   [[ -d "$root" ]] || return 0
   find "$root" -mindepth 2 -type f -name '*.safetensors' -print0 2>/dev/null \
     | while IFS= read -r -d '' f; do
@@ -235,19 +272,21 @@ flatten_vae
 
 # Qwen-Image-Edit 2511 DiT + 2.5-VL TE + classic VAE + Heretic W4A8 TE
 # created: 2026-12-10T09:13:00-08:00
+# updated: 2026-12-10T22:14:00-08:00 — never mkdir /workspace/ComfyUI before image move
 ensure_qwen_edit_heretic() {
-  local dm="/workspace/ComfyUI/models/diffusion_models"
-  local te="/workspace/ComfyUI/models/text_encoders"
-  local vae="/workspace/ComfyUI/models/vae"
-  [[ -d "$dm" ]] || dm="/ComfyUI/models/diffusion_models"
-  [[ -d "$te" ]] || te="/ComfyUI/models/text_encoders"
-  [[ -d "$vae" ]] || vae="/ComfyUI/models/vae"
+  local models dm te vae
+  models="$(resolve_models_root)" || {
+    echo "[boot] skip edit/heretic promote — Comfy main.py not present yet"
+    return 0
+  }
+  dm="$models/diffusion_models"
+  te="$models/text_encoders"
+  vae="$models/vae"
   mkdir -p "$dm" "$te" "$vae" \
     /mnt/models/qwen-image-edit-2511/diffusion_models \
     /mnt/models/qwen-image-edit-2511/text_encoders \
     /mnt/models/qwen-image-edit-2511/vae \
     /mnt/models/text_encoders
-
   _promote() {
     local dest="$1"; shift
     local src
