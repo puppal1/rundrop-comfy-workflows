@@ -1,4 +1,5 @@
 # Template `uqfngtcno5` — rundrop WAN2.2 SVI + Qwen 2.1 (no Flux)
+<!-- updated: 2026-12-10T16:45:00-08:00 — disk 150 GB -->
 <!-- created: 2026-12-06T10:56:00-08:00 -->
 <!-- updated: 2026-12-10T14:35:00-08:00 — Qwen first; Flux disabled -->
 
@@ -9,7 +10,7 @@ Plain wrapper on third-party image. **No volume disk / no mounts.** Creds → `e
 | Id | `uqfngtcno5` |
 | Name | `rundrop WAN2.2 SVI + Qwen 2.1 (no Flux)` |
 | Image | `ls250824/run-comfyui-wan2:19092026` |
-| Container disk | **250 GB** |
+| Container disk | **150 GB** — enough; do not bump higher <!-- 2026-12-10T16:45:00-08:00 --> |
 | Mounts | **none** — do not attach global at `/workspace` |
 | Replaces | `50qjva6kfr` (deleted 2026-12-06T10:56) |
 
