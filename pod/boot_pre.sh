@@ -133,11 +133,21 @@ resolve_models_root() {
 # Place a weight at dest without multi-GB byte-copy when possible.
 # Prefer hardlink (same FS), then absolute symlink, then cp. Instant when /mnt already has the file.
 # created: 2026-12-13T06:45:00-08:00
+# updated: 2026-12-13T07:28:00-08:00 — replace truncated dest (HF mid-download) when src is larger
 _link_or_cp() {
   local dest="$1" src="$2" tag="${3:-weight}"
-  local abs
-  [[ -e "$dest" ]] && return 0
+  local abs dsz ssz
   [[ -f "$src" || -L "$src" ]] || return 1
+  ssz="$(stat -c '%s' "$src" 2>/dev/null || stat -f '%z' "$src" 2>/dev/null || echo 0)"
+  if [[ -e "$dest" || -L "$dest" ]]; then
+    dsz="$(stat -c '%s' "$dest" 2>/dev/null || stat -f '%z' "$dest" 2>/dev/null || echo 0)"
+    # Same size → already good (or same inode). Smaller dest = truncated HF drop — replace.
+    if [[ "$dsz" -ge "$ssz" && "$ssz" -gt 0 ]]; then
+      return 0
+    fi
+    echo "[boot] ${tag} replace truncated $(basename "$dest") (${dsz} < ${ssz})"
+    rm -f "$dest"
+  fi
   mkdir -p "$(dirname "$dest")"
   if ln "$src" "$dest" 2>/dev/null; then
     echo "[boot] ${tag} hardlink $(basename "$dest")"
@@ -231,9 +241,9 @@ ensure_qwen21_split_files() {
     /mnt/models/qwen-image-2.1/diffusion_models /mnt/models/qwen-image-2.1/text_encoders /mnt/models/qwen-image-2.1/vae
   _promote() {
     # created: 2026-12-13T06:45:00-08:00 — try sources in order; link not cp
+    # updated: 2026-12-13T07:28:00-08:00 — no early exist-skip; _link_or_cp replaces truncates
     local dest="$1"; shift
     local src
-    [[ -e "$dest" ]] && return 0
     for src in "$@"; do
       if [[ -f "$src" || -L "$src" ]]; then
         _link_or_cp "$dest" "$src" "qwen21" && return 0
@@ -332,9 +342,9 @@ ensure_qwen_edit_heretic() {
     /mnt/models/text_encoders
   _promote() {
     # created: 2026-12-13T06:45:00-08:00
+    # updated: 2026-12-13T07:28:00-08:00 — no early exist-skip; _link_or_cp replaces truncates
     local dest="$1"; shift
     local src
-    [[ -e "$dest" ]] && return 0
     for src in "$@"; do
       if [[ -f "$src" || -L "$src" ]]; then
         _link_or_cp "$dest" "$src" "edit/heretic" && return 0
