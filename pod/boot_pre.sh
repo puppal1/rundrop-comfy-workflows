@@ -8,6 +8,7 @@
 # updated: 2026-12-10T22:18:00-08:00 — drop Flux/Krea/ae.safetensors paths; Qwen+Wan only
 # updated: 2026-12-11T14:26:00-08:00 — Flux/Kontext/ae restored on template uqfngtcno5
 # updated: 2026-12-13T06:45:00-08:00 — weight place: hardlink→symlink→cp (kill multi-GB boot cp)
+# updated: 2026-12-13T07:33:00-08:00 — no symlink to /mnt (FUSE mmap slow); hardlink or local cp only
 # Pre-start for template uqfngtcno5: Jupyter (wamuStudio seq) → HF/main checks → pack :8675
 set -euo pipefail
 
@@ -130,18 +131,27 @@ resolve_models_root() {
   return 1
 }
 
-# Place a weight at dest without multi-GB byte-copy when possible.
-# Prefer hardlink (same FS), then absolute symlink, then cp. Instant when /mnt already has the file.
+# Place a weight at dest on local disk. Never symlink — /mnt is fuse.geesefs and
+# Comfy mmap/load through a symlink to FUSE is painfully slow (known prior issue).
+# Prefer hardlink (same FS only), else real cp onto container disk.
 # created: 2026-12-13T06:45:00-08:00
 # updated: 2026-12-13T07:28:00-08:00 — replace truncated dest (HF mid-download) when src is larger
+# updated: 2026-12-13T07:33:00-08:00 — no symlink; replace existing symlinks with hardlink/cp
 _link_or_cp() {
   local dest="$1" src="$2" tag="${3:-weight}"
-  local abs dsz ssz
-  [[ -f "$src" || -L "$src" ]] || return 1
+  local dsz ssz
+  # Resolve symlink src to real file (size/content) but never leave dest as a link.
+  if [[ -L "$src" ]]; then
+    src="$(readlink -f "$src" 2>/dev/null || realpath "$src" 2>/dev/null || echo "$src")"
+  fi
+  [[ -f "$src" ]] || return 1
   ssz="$(stat -c '%s' "$src" 2>/dev/null || stat -f '%z' "$src" 2>/dev/null || echo 0)"
-  if [[ -e "$dest" || -L "$dest" ]]; then
+  if [[ -L "$dest" ]]; then
+    echo "[boot] ${tag} replace symlink $(basename "$dest") (no FUSE mmap)"
+    rm -f "$dest"
+  elif [[ -e "$dest" ]]; then
     dsz="$(stat -c '%s' "$dest" 2>/dev/null || stat -f '%z' "$dest" 2>/dev/null || echo 0)"
-    # Same size → already good (or same inode). Smaller dest = truncated HF drop — replace.
+    # Same size → already a real local file. Smaller = truncated HF drop — replace.
     if [[ "$dsz" -ge "$ssz" && "$ssz" -gt 0 ]]; then
       return 0
     fi
@@ -153,11 +163,7 @@ _link_or_cp() {
     echo "[boot] ${tag} hardlink $(basename "$dest")"
     return 0
   fi
-  abs="$(readlink -f "$src" 2>/dev/null || realpath "$src" 2>/dev/null || echo "$src")"
-  if ln -s "$abs" "$dest" 2>/dev/null; then
-    echo "[boot] ${tag} symlink $(basename "$dest") ← $abs"
-    return 0
-  fi
+  # Cross-FS (/mnt fuse → overlay): real copy onto container disk.
   cp -n "$src" "$dest" && echo "[boot] ${tag} cp $(basename "$dest")"
 }
 
@@ -252,7 +258,8 @@ ensure_qwen21_split_files() {
     return 1
   }
 
-  # Prefer /mnt (already warmed) so cold boot is symlink, not byte-copy of DiT/TE
+  # Prefer /mnt as *source* (already warmed); place is hardlink/cp onto local disk — never symlink.
+  # updated: 2026-12-13T07:33:00-08:00
   _promote "$dm/split_files/diffusion_models/qwen_image_2.1_int8_convrot.safetensors" \
     "/mnt/models/qwen-image-2.1/diffusion_models/qwen_image_2.1_int8_convrot.safetensors" \
     "$dm/qwen_image_2.1_int8_convrot.safetensors" \
