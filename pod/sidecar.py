@@ -2,6 +2,7 @@
 # created: 2026-12-06T09:45:00-08:00
 # updated: 2026-12-06T09:56:00-08:00 — labeled Connect services table
 # updated: 2026-12-10T22:18:00-08:00 — Qwen+Wan checks only; drop Flux/ae.safetensors/Krea
+# updated: 2026-12-13T07:13:00-08:00 — Flux Dev/ae optional again; Krea forbidden
 """Thin pack panel on :8675 — healthz + connect cheat-sheet (stdlib only)."""
 from __future__ import annotations
 
@@ -20,6 +21,7 @@ JUPYTER = os.environ.get("JUPYTER_PASSWORD", "wamu")
 CODE_PW = os.environ.get("PASSWORD", "wamu")
 
 # updated: 2026-12-10T22:18:00-08:00 — Qwen 2.1 + Wan only (no Flux/Krea/ae.safetensors)
+# updated: 2026-12-11T14:26:00-08:00 — Flux Dev/Kontext/ae optional; Krea still forbidden
 MODEL_CHECKS = [
     "models/diffusion_models/split_files/diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
     "models/diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
@@ -28,14 +30,16 @@ MODEL_CHECKS = [
     "models/diffusion_models/wan2.2_i2v_A14b_high_noise_lightx2v.safetensors",
     "models/diffusion_models/wan2.2_i2v_A14b_low_noise_lightx2v.safetensors",
     "models/vae/Wan2_1_VAE_fp32.safetensors",
+    "models/diffusion_models/flux1-dev-fp8.safetensors",
+    "models/vae/ae.safetensors",
+    "models/text_encoders/clip_l.safetensors",
+    "models/text_encoders/t5xxl_fp8_e4m3fn.safetensors",
 ]
 
-# Any of these means Flux/Krea leaked onto disk — health flags them, does not require them.
+# Krea only — Flux Dev/ae are wanted again.
 # created: 2026-12-10T22:18:00-08:00
+# updated: 2026-12-11T14:26:00-08:00
 FORBIDDEN_CHECKS = [
-    "models/vae/ae.safetensors",
-    "models/diffusion_models/flux1-dev-fp8.safetensors",
-    "models/diffusion_models/flux1-dev-kontext_fp8_scaled.safetensors",
     "models/diffusion_models/flux1-krea-dev.safetensors",
     "models/diffusion_models/flux1-krea-dev_fp8_scaled.safetensors",
 ]
@@ -95,15 +99,22 @@ def check_models() -> dict:
         if hit:
             forbidden_hit.append(rel)
 
-    core_ok = (qwen_dit and qwen_vae) or wan_ok
+    flux_ok = bool(
+        found.get("models/diffusion_models/flux1-dev-fp8.safetensors")
+        and found.get("models/vae/ae.safetensors")
+        and found.get("models/text_encoders/clip_l.safetensors")
+        and found.get("models/text_encoders/t5xxl_fp8_e4m3fn.safetensors")
+    )
+    core_ok = (qwen_dit and qwen_vae) or wan_ok or flux_ok
     return {
         "ok": core_ok and not forbidden_hit,
         "qwen_ok": qwen_dit and qwen_vae,
         "wan_ok": wan_ok,
+        "flux_ok": flux_ok,
         "found": found,
         "forbidden": forbidden,
         "forbidden_present": forbidden_hit,
-        "missing_note": "ok if Qwen DiT+VAE or full Wan high/low+VAE; Flux/Krea/ae must be absent",
+        "missing_note": "ok if Qwen DiT+VAE or Wan pair+VAE or Flux Dev+ae+CLIP/T5; Krea must be absent",
     }
 
 

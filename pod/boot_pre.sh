@@ -6,6 +6,8 @@
 # updated: 2026-12-10T21:12:00-08:00 — INSTALL_QWEN_SPEED → KJNodes + sage + T8 BlockCache
 # updated: 2026-12-10T22:14:00-08:00 — never mkdir /workspace/ComfyUI before image move (main.py wipe)
 # updated: 2026-12-10T22:18:00-08:00 — drop Flux/Krea/ae.safetensors paths; Qwen+Wan only
+# updated: 2026-12-11T14:26:00-08:00 — Flux/Kontext/ae restored on template uqfngtcno5
+# updated: 2026-12-13T06:45:00-08:00 — weight place: hardlink→symlink→cp (kill multi-GB boot cp)
 # Pre-start for template uqfngtcno5: Jupyter (wamuStudio seq) → HF/main checks → pack :8675
 set -euo pipefail
 
@@ -128,6 +130,27 @@ resolve_models_root() {
   return 1
 }
 
+# Place a weight at dest without multi-GB byte-copy when possible.
+# Prefer hardlink (same FS), then absolute symlink, then cp. Instant when /mnt already has the file.
+# created: 2026-12-13T06:45:00-08:00
+_link_or_cp() {
+  local dest="$1" src="$2" tag="${3:-weight}"
+  local abs
+  [[ -e "$dest" ]] && return 0
+  [[ -f "$src" || -L "$src" ]] || return 1
+  mkdir -p "$(dirname "$dest")"
+  if ln "$src" "$dest" 2>/dev/null; then
+    echo "[boot] ${tag} hardlink $(basename "$dest")"
+    return 0
+  fi
+  abs="$(readlink -f "$src" 2>/dev/null || realpath "$src" 2>/dev/null || echo "$src")"
+  if ln -s "$abs" "$dest" 2>/dev/null; then
+    echo "[boot] ${tag} symlink $(basename "$dest") ← $abs"
+    return 0
+  fi
+  cp -n "$src" "$dest" && echo "[boot] ${tag} cp $(basename "$dest")"
+}
+
 # Flat loras only: promote nested HF drops (Kijai LoRAs/...) to models/loras/<basename>
 # updated: 2026-12-06T11:59:00-08:00
 # updated: 2026-12-10T22:14:00-08:00 — resolve via main.py; never mkdir workspace ComfyUI
@@ -166,48 +189,35 @@ flatten_diffusion() {
           mv "$f" "$root/$b" && echo "[boot] flattened diffusion $b"
         fi
       done
-  # updated: 2026-12-10T22:18:00-08:00 — Flux/Kontext flatten removed (template is Qwen+Wan only)
+  # updated: 2026-12-11T14:26:00-08:00 — Flux/Kontext flatten OK again (exclude Qwen 2.1 only)
 }
 flatten_diffusion
 
 # created: 2026-12-10T22:18:00-08:00
-# Refuse Flux/Krea VAEs and leftover Flux DiTs on this template — free disk, avoid wrong VAE picks.
-skip_flux_krea_artifacts() {
-  local models root
+# updated: 2026-12-11T14:26:00-08:00 — Flux restored; only strip Krea leftovers (not Flux Dev/ae)
+skip_krea_artifacts() {
+  local models
   models="$(resolve_models_root)" || return 0
   local f
   for f in \
-    "$models/vae/ae.safetensors" \
-    "$models/vae/ae.sft" \
-    "$models/vae/flux_ae.safetensors" \
-    "$models/vae/FLUX1_ae.safetensors" \
-    "$models/diffusion_models/flux1-dev-fp8.safetensors" \
-    "$models/diffusion_models/flux1-dev-kontext_fp8_scaled.safetensors" \
     "$models/diffusion_models/flux1-krea-dev.safetensors" \
     "$models/diffusion_models/flux1-krea-dev_fp8_scaled.safetensors"
   do
     if [[ -e "$f" ]]; then
-      rm -f "$f" && echo "[boot] removed Flux/Krea artifact $(basename "$f")"
+      rm -f "$f" && echo "[boot] removed Krea artifact $(basename "$f")"
     fi
   done
-  # nested HF drops
-  find "$models" -type f \( \
-      -iname 'ae.safetensors' -o -iname 'ae.sft' -o \
-      -iname '*flux*ae*.safetensors' -o -iname '*krea*.safetensors' \
-    \) ! -path '*/loras/*' -print0 2>/dev/null \
+  find "$models" -type f \( -iname '*krea*.safetensors' \) ! -path '*/loras/*' -print0 2>/dev/null \
     | while IFS= read -r -d '' f; do
-        # keep Qwen / Wan VAEs
-        case "$(basename "$f")" in
-          qwen_image*.safetensors|Wan2_1_VAE*.safetensors|wan_*.safetensors) continue ;;
-        esac
-        rm -f "$f" && echo "[boot] removed Flux/Krea leftover $(basename "$f")"
+        rm -f "$f" && echo "[boot] removed Krea leftover $(basename "$f")"
       done
 }
-skip_flux_krea_artifacts
+skip_krea_artifacts
 
 # Qwen-Image 2.1 → Comfy split_files/ paths (HF repo has no split_files/ prefix)
 # created: 2026-12-09T23:50:00-08:00
 # updated: 2026-12-10T22:14:00-08:00 — never mkdir /workspace/ComfyUI before image move
+# updated: 2026-12-13T06:45:00-08:00 — /mnt first + _link_or_cp (no multi-GB boot cp)
 ensure_qwen21_split_files() {
   local models dm te vae
   models="$(resolve_models_root)" || {
@@ -220,42 +230,42 @@ ensure_qwen21_split_files() {
   mkdir -p "$dm/split_files/diffusion_models" "$te/split_files/text_encoders" "$vae/split_files/vae" \
     /mnt/models/qwen-image-2.1/diffusion_models /mnt/models/qwen-image-2.1/text_encoders /mnt/models/qwen-image-2.1/vae
   _promote() {
+    # created: 2026-12-13T06:45:00-08:00 — try sources in order; link not cp
     local dest="$1"; shift
     local src
+    [[ -e "$dest" ]] && return 0
     for src in "$@"; do
-      if [[ -f "$src" ]]; then
-        if [[ ! -e "$dest" ]]; then
-          cp -n "$src" "$dest" && echo "[boot] qwen21 placed $(basename "$dest")"
-        fi
-        return 0
+      if [[ -f "$src" || -L "$src" ]]; then
+        _link_or_cp "$dest" "$src" "qwen21" && return 0
       fi
     done
     return 1
   }
 
+  # Prefer /mnt (already warmed) so cold boot is symlink, not byte-copy of DiT/TE
   _promote "$dm/split_files/diffusion_models/qwen_image_2.1_int8_convrot.safetensors" \
+    "/mnt/models/qwen-image-2.1/diffusion_models/qwen_image_2.1_int8_convrot.safetensors" \
     "$dm/qwen_image_2.1_int8_convrot.safetensors" \
-    "$dm/diffusion_models/qwen_image_2.1_int8_convrot.safetensors" \
-    "/mnt/models/qwen-image-2.1/diffusion_models/qwen_image_2.1_int8_convrot.safetensors" || true
+    "$dm/diffusion_models/qwen_image_2.1_int8_convrot.safetensors" || true
 
   _promote "$te/split_files/text_encoders/qwen3vl_8b_int8_convrot.safetensors" \
+    "/mnt/models/qwen-image-2.1/text_encoders/qwen3vl_8b_int8_convrot.safetensors" \
     "$te/qwen3vl_8b_int8_convrot.safetensors" \
-    "$te/text_encoders/qwen3vl_8b_int8_convrot.safetensors" \
-    "/mnt/models/qwen-image-2.1/text_encoders/qwen3vl_8b_int8_convrot.safetensors" || true
+    "$te/text_encoders/qwen3vl_8b_int8_convrot.safetensors" || true
 
   _promote "$vae/split_files/vae/qwen_image_2.1_vae_bf16.safetensors" \
+    "/mnt/models/qwen-image-2.1/vae/qwen_image_2.1_vae_bf16.safetensors" \
     "$vae/qwen_image_2.1_vae_bf16.safetensors" \
-    "$vae/vae/qwen_image_2.1_vae_bf16.safetensors" \
-    "/mnt/models/qwen-image-2.1/vae/qwen_image_2.1_vae_bf16.safetensors" || true
+    "$vae/vae/qwen_image_2.1_vae_bf16.safetensors" || true
 
-  # durable copy onto /mnt when Comfy already has them
+  # durable onto /mnt when Comfy already has them (link, don't re-copy)
   for pair in \
     "$dm/split_files/diffusion_models/qwen_image_2.1_int8_convrot.safetensors:/mnt/models/qwen-image-2.1/diffusion_models/qwen_image_2.1_int8_convrot.safetensors" \
     "$te/split_files/text_encoders/qwen3vl_8b_int8_convrot.safetensors:/mnt/models/qwen-image-2.1/text_encoders/qwen3vl_8b_int8_convrot.safetensors" \
     "$vae/split_files/vae/qwen_image_2.1_vae_bf16.safetensors:/mnt/models/qwen-image-2.1/vae/qwen_image_2.1_vae_bf16.safetensors"; do
     local s="${pair%%:*}" d="${pair##*:}"
-    if [[ -f "$s" && ! -e "$d" ]]; then
-      cp -n "$s" "$d" && echo "[boot] qwen21 → mnt $(basename "$d")"
+    if [[ -e "$s" && ! -e "$d" ]]; then
+      _link_or_cp "$d" "$s" "qwen21→mnt" || true
     fi
   done
 }
@@ -305,6 +315,7 @@ flatten_vae
 # Qwen-Image-Edit 2511 DiT + 2.5-VL TE + classic VAE + Heretic W4A8 TE
 # created: 2026-12-10T09:13:00-08:00
 # updated: 2026-12-10T22:14:00-08:00 — never mkdir /workspace/ComfyUI before image move
+# updated: 2026-12-13T06:45:00-08:00 — /mnt first + _link_or_cp
 ensure_qwen_edit_heretic() {
   local models dm te vae
   models="$(resolve_models_root)" || {
@@ -320,41 +331,40 @@ ensure_qwen_edit_heretic() {
     /mnt/models/qwen-image-edit-2511/vae \
     /mnt/models/text_encoders
   _promote() {
+    # created: 2026-12-13T06:45:00-08:00
     local dest="$1"; shift
     local src
+    [[ -e "$dest" ]] && return 0
     for src in "$@"; do
-      if [[ -f "$src" ]]; then
-        if [[ ! -e "$dest" ]]; then
-          cp -n "$src" "$dest" && echo "[boot] edit/heretic placed $(basename "$dest")"
-        fi
-        return 0
+      if [[ -f "$src" || -L "$src" ]]; then
+        _link_or_cp "$dest" "$src" "edit/heretic" && return 0
       fi
     done
     return 1
   }
 
-  # Edit-2511 int8 DiT → flat diffusion_models/
+  # Edit-2511 int8 DiT → flat diffusion_models/ (/mnt first)
   _promote "$dm/qwen_image_edit_2511_int8_convrot.safetensors" \
+    "/mnt/models/qwen-image-edit-2511/diffusion_models/qwen_image_edit_2511_int8_convrot.safetensors" \
     "$dm/split_files/diffusion_models/qwen_image_edit_2511_int8_convrot.safetensors" \
-    "$dm/diffusion_models/qwen_image_edit_2511_int8_convrot.safetensors" \
-    "/mnt/models/qwen-image-edit-2511/diffusion_models/qwen_image_edit_2511_int8_convrot.safetensors" || true
+    "$dm/diffusion_models/qwen_image_edit_2511_int8_convrot.safetensors" || true
 
   # Edit TE (Qwen2.5-VL 7B fp8)
   _promote "$te/qwen_2.5_vl_7b_fp8_scaled.safetensors" \
+    "/mnt/models/qwen-image-edit-2511/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors" \
     "$te/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors" \
-    "$te/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors" \
-    "/mnt/models/qwen-image-edit-2511/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors" || true
+    "$te/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors" || true
 
   # Classic Edit VAE (not 2.1)
   _promote "$vae/qwen_image_vae.safetensors" \
+    "/mnt/models/qwen-image-edit-2511/vae/qwen_image_vae.safetensors" \
     "$vae/split_files/vae/qwen_image_vae.safetensors" \
-    "$vae/vae/qwen_image_vae.safetensors" \
-    "/mnt/models/qwen-image-edit-2511/vae/qwen_image_vae.safetensors" || true
+    "$vae/vae/qwen_image_vae.safetensors" || true
 
   # Heretic W4A8 TE (NS swap for Qwen-Image 2.1; same DiT LoRA)
   _promote "$te/qwen3vl_8b_w4a8_heretic.safetensors" \
-    "$te/text_encoders/qwen3vl_8b_w4a8_heretic.safetensors" \
-    "/mnt/models/text_encoders/qwen3vl_8b_w4a8_heretic.safetensors" || true
+    "/mnt/models/text_encoders/qwen3vl_8b_w4a8_heretic.safetensors" \
+    "$te/text_encoders/qwen3vl_8b_w4a8_heretic.safetensors" || true
 
   for pair in \
     "$dm/qwen_image_edit_2511_int8_convrot.safetensors:/mnt/models/qwen-image-edit-2511/diffusion_models/qwen_image_edit_2511_int8_convrot.safetensors" \
@@ -362,8 +372,8 @@ ensure_qwen_edit_heretic() {
     "$vae/qwen_image_vae.safetensors:/mnt/models/qwen-image-edit-2511/vae/qwen_image_vae.safetensors" \
     "$te/qwen3vl_8b_w4a8_heretic.safetensors:/mnt/models/text_encoders/qwen3vl_8b_w4a8_heretic.safetensors"; do
     local s="${pair%%:*}" d="${pair##*:}"
-    if [[ -f "$s" && ! -e "$d" ]]; then
-      cp -n "$s" "$d" && echo "[boot] edit/heretic → mnt $(basename "$d")"
+    if [[ -e "$s" && ! -e "$d" ]]; then
+      _link_or_cp "$d" "$s" "edit/heretic→mnt" || true
     fi
   done
 }
@@ -434,13 +444,15 @@ ensure_qwen_speed_nodes
 # updated: 2026-12-10T09:13:00-08:00 — also flatten TE/VAE + Edit/Heretic promote
 # updated: 2026-12-10T21:12:00-08:00 — retry speed-node install after Comfy tree settles
 # updated: 2026-12-10T22:18:00-08:00 — also skip Flux/Krea artifacts after HF settles
-( sleep 180; flatten_loras; flatten_diffusion; flatten_text_encoders; flatten_vae; ensure_qwen21_split_files; ensure_qwen_edit_heretic; ensure_qwen_speed_nodes; skip_flux_krea_artifacts ) >/tmp/flatten_loras.log 2>&1 &
+# updated: 2026-12-11T14:26:00-08:00 — only Krea strip; keep Flux/ae
+# updated: 2026-12-13T06:45:00-08:00 — call skip_krea_artifacts (renamed)
+( sleep 180; flatten_loras; flatten_diffusion; flatten_text_encoders; flatten_vae; ensure_qwen21_split_files; ensure_qwen_edit_heretic; ensure_qwen_speed_nodes; skip_krea_artifacts ) >/tmp/flatten_loras.log 2>&1 &
 
 # FIRST: bring :8888 up so Connect leaves Initializing (before any exit 1 checks)
 # updated: 2026-12-06T11:45:00-08:00
 start_jupyter || true
 
-# HF token for gated Qwen/Wan/HF pulls (not Flux — Flux/Krea off on this template)
+# HF token for gated Qwen/Wan/Flux AE pulls (Krea still off)
 # updated: 2026-12-06T09:45:00-08:00
 # updated: 2026-12-10T22:18:00-08:00 — reword; Flux.1 Dev no longer on template
 if [[ -z "${HF_TOKEN:-}" ]]; then
@@ -449,7 +461,7 @@ if [[ -z "${HF_TOKEN:-}" ]]; then
   exit 1
 fi
 echo "[boot] HF_TOKEN present (value not printed)"
-echo "[boot] Flux/Krea/ae.safetensors disabled on this template (Qwen + Wan VAEs only)"
+echo "[boot] Flux Dev + ae.safetensors enabled (no Kontext required); Krea stays off"
 
 # Hard fail if ComfyUI tree is gone (volume at /workspace OR pre-start mkdir /workspace/ComfyUI)
 # updated: 2026-12-06T11:25:00-08:00
