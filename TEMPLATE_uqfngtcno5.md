@@ -25,7 +25,7 @@ Plain wrapper on third-party image. **No volume disk / no mounts.** Creds → `e
 <!-- updated: 2026-12-13T07:36:00-08:00 — weight place: hardlink/cp only -->
 
 1. Seed ComfyUI-Login **only** at `/ComfyUI/login/PASSWORD` (image path).
-2. `curl` + `bash` `pod/boot_pre.sh` @ commit **`PLACEHOLDER`** (no-symlink place) — Jupyter `:8888` then Comfy upgrade path. <!-- 2026-12-13T07:36:00-08:00 -->
+2. `curl` + `bash` `pod/boot_pre.sh` @ commit **`81951d5`** (no-symlink place) — Jupyter `:8888` then Comfy upgrade path. <!-- 2026-12-13T07:36:00-08:00 -->
 3. `exec /start.sh` — image moves `/ComfyUI` → `/workspace/ComfyUI`.
 
 **Hard rule:** never `mkdir /workspace/ComfyUI` before `/start.sh`.  
