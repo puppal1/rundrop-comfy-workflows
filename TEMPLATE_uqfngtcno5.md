@@ -1,5 +1,6 @@
 # Template `uqfngtcno5` — rundrop WAN2.2 SVI + Qwen 2.1 + Flux
 <!-- updated: 2026-12-13T07:36:00-08:00 — hard rule: never symlink weights to /mnt (FUSE load slow) -->
+<!-- updated: 2026-12-13T18:49:00-08:00 — parallel /mnt→disk place; skip Edit-2511 cold boot -->
 <!-- updated: 2026-12-11T14:30:00-08:00 — Flux Dev+ae only; Kontext not required -->
 <!-- updated: 2026-12-11T14:26:00-08:00 — Flux Dev/Kontext/ae restored -->
 <!-- updated: 2026-12-10T16:45:00-08:00 — disk 150 GB -->
@@ -24,7 +25,7 @@ Plain wrapper on third-party image. **No volume disk / no mounts.** Creds → `e
 <!-- updated: 2026-12-13T07:36:00-08:00 — weight place: hardlink/cp only -->
 
 1. Seed ComfyUI-Login **only** at `/ComfyUI/login/PASSWORD` (image path).
-2. `curl` + `bash` `pod/boot_pre.sh` @ commit **`22a0174`** (no-symlink place) — Jupyter `:8888` then Comfy upgrade path. <!-- 2026-12-13T07:36:00-08:00 -->
+2. `curl` + `bash` `pod/boot_pre.sh` @ commit **`PLACEHOLDER`** (no-symlink place) — Jupyter `:8888` then Comfy upgrade path. <!-- 2026-12-13T07:36:00-08:00 -->
 3. `exec /start.sh` — image moves `/ComfyUI` → `/workspace/ComfyUI`.
 
 **Hard rule:** never `mkdir /workspace/ComfyUI` before `/start.sh`.  

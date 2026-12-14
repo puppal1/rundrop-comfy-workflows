@@ -9,6 +9,7 @@
 # updated: 2026-12-11T14:26:00-08:00 — Flux/Kontext/ae restored on template uqfngtcno5
 # updated: 2026-12-13T06:45:00-08:00 — weight place: hardlink→symlink→cp (kill multi-GB boot cp)
 # updated: 2026-12-13T07:33:00-08:00 — no symlink to /mnt (FUSE mmap slow); hardlink or local cp only
+# updated: 2026-12-13T18:49:00-08:00 — parallel /mnt→disk cp; skip Edit-2511 promote (HOLD); drop cp -n warn
 # Pre-start for template uqfngtcno5: Jupyter (wamuStudio seq) → HF/main checks → pack :8675
 set -euo pipefail
 
@@ -137,9 +138,10 @@ resolve_models_root() {
 # created: 2026-12-13T06:45:00-08:00
 # updated: 2026-12-13T07:28:00-08:00 — replace truncated dest (HF mid-download) when src is larger
 # updated: 2026-12-13T07:33:00-08:00 — no symlink; replace existing symlinks with hardlink/cp
+# updated: 2026-12-13T18:49:00-08:00 — plain cp (no -n warn); log GiB size
 _link_or_cp() {
   local dest="$1" src="$2" tag="${3:-weight}"
-  local dsz ssz
+  local dsz ssz gib
   # Resolve symlink src to real file (size/content) but never leave dest as a link.
   if [[ -L "$src" ]]; then
     src="$(readlink -f "$src" 2>/dev/null || realpath "$src" 2>/dev/null || echo "$src")"
@@ -164,7 +166,22 @@ _link_or_cp() {
     return 0
   fi
   # Cross-FS (/mnt fuse → overlay): real copy onto container disk.
-  cp -n "$src" "$dest" && echo "[boot] ${tag} cp $(basename "$dest")"
+  # Dest already absent after checks above — plain cp (avoid GNU cp -n portability warn).
+  gib="$(awk -v s="$ssz" 'BEGIN{printf "%.1f", s/1024/1024/1024}')"
+  echo "[boot] ${tag} cp $(basename "$dest") (${gib}G from /mnt→disk)…"
+  cp "$src" "$dest" && echo "[boot] ${tag} cp done $(basename "$dest")"
+}
+
+# Background job list for parallel /mnt→disk places (cold boot wall-clock ≈ largest file).
+# created: 2026-12-13T18:49:00-08:00
+_PROMOTE_PIDS=()
+_wait_promotes() {
+  local p rc=0
+  for p in "${_PROMOTE_PIDS[@]:-}"; do
+    wait "$p" || rc=1
+  done
+  _PROMOTE_PIDS=()
+  return "$rc"
 }
 
 # Flat loras only: promote nested HF drops (Kijai LoRAs/...) to models/loras/<basename>
@@ -234,6 +251,7 @@ skip_krea_artifacts
 # created: 2026-12-09T23:50:00-08:00
 # updated: 2026-12-10T22:14:00-08:00 — never mkdir /workspace/ComfyUI before image move
 # updated: 2026-12-13T06:45:00-08:00 — /mnt first + _link_or_cp (no multi-GB boot cp)
+# updated: 2026-12-13T18:49:00-08:00 — DiT/TE/VAE (+ heretic) place in parallel
 ensure_qwen21_split_files() {
   local models dm te vae
   models="$(resolve_models_root)" || {
@@ -244,7 +262,8 @@ ensure_qwen21_split_files() {
   te="$models/text_encoders"
   vae="$models/vae"
   mkdir -p "$dm/split_files/diffusion_models" "$te/split_files/text_encoders" "$vae/split_files/vae" \
-    /mnt/models/qwen-image-2.1/diffusion_models /mnt/models/qwen-image-2.1/text_encoders /mnt/models/qwen-image-2.1/vae
+    /mnt/models/qwen-image-2.1/diffusion_models /mnt/models/qwen-image-2.1/text_encoders /mnt/models/qwen-image-2.1/vae \
+    /mnt/models/text_encoders
   _promote() {
     # created: 2026-12-13T06:45:00-08:00 — try sources in order; link not cp
     # updated: 2026-12-13T07:28:00-08:00 — no early exist-skip; _link_or_cp replaces truncates
@@ -258,28 +277,42 @@ ensure_qwen21_split_files() {
     return 1
   }
 
-  # Prefer /mnt as *source* (already warmed); place is hardlink/cp onto local disk — never symlink.
+  # Prefer /mnt as *source*; place hardlink/cp onto local disk in parallel (never symlink).
   # updated: 2026-12-13T07:33:00-08:00
-  _promote "$dm/split_files/diffusion_models/qwen_image_2.1_int8_convrot.safetensors" \
-    "/mnt/models/qwen-image-2.1/diffusion_models/qwen_image_2.1_int8_convrot.safetensors" \
-    "$dm/qwen_image_2.1_int8_convrot.safetensors" \
-    "$dm/diffusion_models/qwen_image_2.1_int8_convrot.safetensors" || true
+  # updated: 2026-12-13T18:49:00-08:00 — parallel
+  echo "[boot] qwen21 place DiT/TE/VAE/heretic in parallel from /mnt…"
+  _PROMOTE_PIDS=()
+  ( _promote "$dm/split_files/diffusion_models/qwen_image_2.1_int8_convrot.safetensors" \
+      "/mnt/models/qwen-image-2.1/diffusion_models/qwen_image_2.1_int8_convrot.safetensors" \
+      "$dm/qwen_image_2.1_int8_convrot.safetensors" \
+      "$dm/diffusion_models/qwen_image_2.1_int8_convrot.safetensors" || true ) &
+  _PROMOTE_PIDS+=($!)
+  ( _promote "$te/split_files/text_encoders/qwen3vl_8b_int8_convrot.safetensors" \
+      "/mnt/models/qwen-image-2.1/text_encoders/qwen3vl_8b_int8_convrot.safetensors" \
+      "$te/qwen3vl_8b_int8_convrot.safetensors" \
+      "$te/text_encoders/qwen3vl_8b_int8_convrot.safetensors" || true ) &
+  _PROMOTE_PIDS+=($!)
+  ( _promote "$vae/split_files/vae/qwen_image_2.1_vae_bf16.safetensors" \
+      "/mnt/models/qwen-image-2.1/vae/qwen_image_2.1_vae_bf16.safetensors" \
+      "$vae/qwen_image_2.1_vae_bf16.safetensors" \
+      "$vae/vae/qwen_image_2.1_vae_bf16.safetensors" || true ) &
+  _PROMOTE_PIDS+=($!)
+  # Heretic TE needed for T2I; place with the trio (was sequential after Edit promote).
+  ( _link_or_cp "$te/qwen3vl_8b_w4a8_heretic.safetensors" \
+      "/mnt/models/text_encoders/qwen3vl_8b_w4a8_heretic.safetensors" "qwen21/heretic" \
+    || _link_or_cp "$te/qwen3vl_8b_w4a8_heretic.safetensors" \
+      "$te/text_encoders/qwen3vl_8b_w4a8_heretic.safetensors" "qwen21/heretic" \
+    || true ) &
+  _PROMOTE_PIDS+=($!)
+  _wait_promotes || true
+  echo "[boot] qwen21 place parallel done"
 
-  _promote "$te/split_files/text_encoders/qwen3vl_8b_int8_convrot.safetensors" \
-    "/mnt/models/qwen-image-2.1/text_encoders/qwen3vl_8b_int8_convrot.safetensors" \
-    "$te/qwen3vl_8b_int8_convrot.safetensors" \
-    "$te/text_encoders/qwen3vl_8b_int8_convrot.safetensors" || true
-
-  _promote "$vae/split_files/vae/qwen_image_2.1_vae_bf16.safetensors" \
-    "/mnt/models/qwen-image-2.1/vae/qwen_image_2.1_vae_bf16.safetensors" \
-    "$vae/qwen_image_2.1_vae_bf16.safetensors" \
-    "$vae/vae/qwen_image_2.1_vae_bf16.safetensors" || true
-
-  # durable onto /mnt when Comfy already has them (link, don't re-copy)
+  # durable onto /mnt when Comfy already has them and /mnt missing (rare; skip if present)
   for pair in \
     "$dm/split_files/diffusion_models/qwen_image_2.1_int8_convrot.safetensors:/mnt/models/qwen-image-2.1/diffusion_models/qwen_image_2.1_int8_convrot.safetensors" \
     "$te/split_files/text_encoders/qwen3vl_8b_int8_convrot.safetensors:/mnt/models/qwen-image-2.1/text_encoders/qwen3vl_8b_int8_convrot.safetensors" \
-    "$vae/split_files/vae/qwen_image_2.1_vae_bf16.safetensors:/mnt/models/qwen-image-2.1/vae/qwen_image_2.1_vae_bf16.safetensors"; do
+    "$vae/split_files/vae/qwen_image_2.1_vae_bf16.safetensors:/mnt/models/qwen-image-2.1/vae/qwen_image_2.1_vae_bf16.safetensors" \
+    "$te/qwen3vl_8b_w4a8_heretic.safetensors:/mnt/models/text_encoders/qwen3vl_8b_w4a8_heretic.safetensors"; do
     local s="${pair%%:*}" d="${pair##*:}"
     if [[ -e "$s" && ! -e "$d" ]]; then
       _link_or_cp "$d" "$s" "qwen21→mnt" || true
@@ -329,24 +362,30 @@ flatten_vae() {
 }
 flatten_vae
 
-# Qwen-Image-Edit 2511 DiT + 2.5-VL TE + classic VAE + Heretic W4A8 TE
+# Qwen-Image-Edit 2511 DiT + 2.5-VL TE + classic VAE (HOLD Edit — off by default)
+# Heretic TE is placed in ensure_qwen21_split_files (parallel with 2.1 stack).
 # created: 2026-12-10T09:13:00-08:00
 # updated: 2026-12-10T22:14:00-08:00 — never mkdir /workspace/ComfyUI before image move
 # updated: 2026-12-13T06:45:00-08:00 — /mnt first + _link_or_cp
+# updated: 2026-12-13T18:49:00-08:00 — skip Edit-2511 unless PROMOTE_EDIT_2511=1 (saves ~30G cold boot)
 ensure_qwen_edit_heretic() {
   local models dm te vae
   models="$(resolve_models_root)" || {
     echo "[boot] skip edit/heretic promote — Comfy main.py not present yet"
     return 0
   }
+  # Heretic already handled in ensure_qwen21_split_files.
+  if [[ "${PROMOTE_EDIT_2511:-0}" != "1" ]]; then
+    echo "[boot] skip Edit-2511 promote (HOLD; set PROMOTE_EDIT_2511=1 to copy ~30G)"
+    return 0
+  fi
   dm="$models/diffusion_models"
   te="$models/text_encoders"
   vae="$models/vae"
   mkdir -p "$dm" "$te" "$vae" \
     /mnt/models/qwen-image-edit-2511/diffusion_models \
     /mnt/models/qwen-image-edit-2511/text_encoders \
-    /mnt/models/qwen-image-edit-2511/vae \
-    /mnt/models/text_encoders
+    /mnt/models/qwen-image-edit-2511/vae
   _promote() {
     # created: 2026-12-13T06:45:00-08:00
     # updated: 2026-12-13T07:28:00-08:00 — no early exist-skip; _link_or_cp replaces truncates
@@ -354,45 +393,31 @@ ensure_qwen_edit_heretic() {
     local src
     for src in "$@"; do
       if [[ -f "$src" || -L "$src" ]]; then
-        _link_or_cp "$dest" "$src" "edit/heretic" && return 0
+        _link_or_cp "$dest" "$src" "edit2511" && return 0
       fi
     done
     return 1
   }
 
-  # Edit-2511 int8 DiT → flat diffusion_models/ (/mnt first)
-  _promote "$dm/qwen_image_edit_2511_int8_convrot.safetensors" \
-    "/mnt/models/qwen-image-edit-2511/diffusion_models/qwen_image_edit_2511_int8_convrot.safetensors" \
-    "$dm/split_files/diffusion_models/qwen_image_edit_2511_int8_convrot.safetensors" \
-    "$dm/diffusion_models/qwen_image_edit_2511_int8_convrot.safetensors" || true
-
-  # Edit TE (Qwen2.5-VL 7B fp8)
-  _promote "$te/qwen_2.5_vl_7b_fp8_scaled.safetensors" \
-    "/mnt/models/qwen-image-edit-2511/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors" \
-    "$te/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors" \
-    "$te/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors" || true
-
-  # Classic Edit VAE (not 2.1)
-  _promote "$vae/qwen_image_vae.safetensors" \
-    "/mnt/models/qwen-image-edit-2511/vae/qwen_image_vae.safetensors" \
-    "$vae/split_files/vae/qwen_image_vae.safetensors" \
-    "$vae/vae/qwen_image_vae.safetensors" || true
-
-  # Heretic W4A8 TE (NS swap for Qwen-Image 2.1; same DiT LoRA)
-  _promote "$te/qwen3vl_8b_w4a8_heretic.safetensors" \
-    "/mnt/models/text_encoders/qwen3vl_8b_w4a8_heretic.safetensors" \
-    "$te/text_encoders/qwen3vl_8b_w4a8_heretic.safetensors" || true
-
-  for pair in \
-    "$dm/qwen_image_edit_2511_int8_convrot.safetensors:/mnt/models/qwen-image-edit-2511/diffusion_models/qwen_image_edit_2511_int8_convrot.safetensors" \
-    "$te/qwen_2.5_vl_7b_fp8_scaled.safetensors:/mnt/models/qwen-image-edit-2511/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors" \
-    "$vae/qwen_image_vae.safetensors:/mnt/models/qwen-image-edit-2511/vae/qwen_image_vae.safetensors" \
-    "$te/qwen3vl_8b_w4a8_heretic.safetensors:/mnt/models/text_encoders/qwen3vl_8b_w4a8_heretic.safetensors"; do
-    local s="${pair%%:*}" d="${pair##*:}"
-    if [[ -e "$s" && ! -e "$d" ]]; then
-      _link_or_cp "$d" "$s" "edit/heretic→mnt" || true
-    fi
-  done
+  echo "[boot] Edit-2511 place DiT/TE/VAE in parallel from /mnt…"
+  _PROMOTE_PIDS=()
+  ( _promote "$dm/qwen_image_edit_2511_int8_convrot.safetensors" \
+      "/mnt/models/qwen-image-edit-2511/diffusion_models/qwen_image_edit_2511_int8_convrot.safetensors" \
+      "$dm/split_files/diffusion_models/qwen_image_edit_2511_int8_convrot.safetensors" \
+      "$dm/diffusion_models/qwen_image_edit_2511_int8_convrot.safetensors" || true ) &
+  _PROMOTE_PIDS+=($!)
+  ( _promote "$te/qwen_2.5_vl_7b_fp8_scaled.safetensors" \
+      "/mnt/models/qwen-image-edit-2511/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors" \
+      "$te/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors" \
+      "$te/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors" || true ) &
+  _PROMOTE_PIDS+=($!)
+  ( _promote "$vae/qwen_image_vae.safetensors" \
+      "/mnt/models/qwen-image-edit-2511/vae/qwen_image_vae.safetensors" \
+      "$vae/split_files/vae/qwen_image_vae.safetensors" \
+      "$vae/vae/qwen_image_vae.safetensors" || true ) &
+  _PROMOTE_PIDS+=($!)
+  _wait_promotes || true
+  echo "[boot] Edit-2511 place parallel done"
 }
 ensure_qwen_edit_heretic
 
